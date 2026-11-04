@@ -183,9 +183,11 @@ void RinexObservation2GnssReceiver::run(Config &config, Parallel::CommunicatorPt
   try
   {
     FileName fileNameOut, fileNameInPrn2FrequencyNumber, fileNameStationInfo, fileNameSemiCodelessReceivers, fileNameSpecialObservationTypes;
+    FileName fileNameOutClk;
     std::vector<FileName> fileNameInObs;
 
     readConfig(config, "outputfileGnssReceiver",             fileNameOut,                       Config::MUSTSET,  "", "");
+    readConfig(config, "outputfileGnssReceiverClock",        fileNameOutClk,                    Config::OPTIONAL, "", "name of the output gnss receiver clock file");
     readConfig(config, "inputfileRinexObservation",          fileNameInObs,                     Config::MUSTSET,  "", "RINEX or Compact RINEX observation files with wildcards (* and ?) allowed");
     readConfig(config, "inputfileMatrixPrn2FrequencyNumber", fileNameInPrn2FrequencyNumber,     Config::OPTIONAL, "{groopsDataDir}/gnss/transmitter/glonassPrnSvn2FrequencyNumber.txt", "(required for RINEX v2 files containing GLONASS observations), matrix with columns: GLONASS PRN, SVN, mjdStart, mjdEnd, frequencyNumber");
     readConfig(config, "inputfileStationInfo",               fileNameStationInfo,               Config::OPTIONAL, "", "used to determine semi-codeless receivers and to cross-check antenna and receiver info");
@@ -284,6 +286,22 @@ void RinexObservation2GnssReceiver::run(Config &config, Parallel::CommunicatorPt
     logStatus<<"write gnss data to <"<<fileNameOut<<">"<<Log::endl;
     Arc::printStatistics(receiverArc);
     InstrumentFile::write(fileNameOut, receiverArc);
+
+    if(!fileNameOutClk.empty())
+    {
+      logStatus<<"write recv clock to <"<<fileNameOutClk<<">"<<Log::endl;
+      MiscValueArc clockArc;
+      for(const auto &recvEpoch : receiverArc)
+      {
+        MiscValueEpoch clockEpoch;
+        clockEpoch.time = recvEpoch.time;
+        Vector x(1);
+        x(0) = recvEpoch.clockError;
+        clockEpoch.setData(x);
+        clockArc.push_back(clockEpoch);
+      }
+      InstrumentFile::write(fileNameOutClk, clockArc);
+    }
   }
   catch(std::exception &e)
   {
