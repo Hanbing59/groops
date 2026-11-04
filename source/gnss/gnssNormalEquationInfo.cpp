@@ -71,7 +71,7 @@ void GnssNormalEquationInfo::calculateIndex(const Vector &recvProcess)
 {
   try
   {
-    // ------------------
+    // Adds a new block if the last block is not empty
     auto newBlock = [&]()
     {
       const UInt parameterCount = this->parameterCount();
@@ -81,9 +81,8 @@ void GnssNormalEquationInfo::calculateIndex(const Vector &recvProcess)
         blockRank_.push_back(NULLINDEX);
       }
     };
-    // ------------------
 
-    // ------------------
+    // Inserts a new parameter into the last block
     auto insert = [&](auto iter, UInt defaultBlockSize)
     {
       if((defaultBlockSize > 0) && (blockSize(blockCount()-1) >= defaultBlockSize))
@@ -96,7 +95,6 @@ void GnssNormalEquationInfo::calculateIndex(const Vector &recvProcess)
       blockIndices_.back() += iter->names.size();
       blockRank_.back() = iter->rank;
     };
-    // ------------------
 
     block_.resize(parameters.size(), NULLINDEX);
     index_.resize(parameters.size(), NULLINDEX);
@@ -105,34 +103,36 @@ void GnssNormalEquationInfo::calculateIndex(const Vector &recvProcess)
     blockRank_    = {NULLINDEX};
     parameterNames_.reserve(std::accumulate(parameters.begin(), parameters.end(), UInt(0), [](UInt count, const auto &p){return count+p.names.size();}));
 
-    // set process rank of receivers
+    // set process rank for receiver-dependent-only parameters
     for(auto &p : parameters)
       if((p.idRecv != NULLINDEX) && (p.idTrans == NULLINDEX) && recvProcess(p.idRecv))
         p.rank = recvProcess(p.idRecv)-1;
 
+    // Sorts the list of all parameters
     parameters.sort([](auto &p1, auto &p2)
                     {
                       const Bool isAmbi1 = (p1.idRecv != NULLINDEX) && (p1.idTrans != NULLINDEX);
                       const Bool isAmbi2 = (p2.idRecv != NULLINDEX) && (p2.idTrans != NULLINDEX);
-                      if(isAmbi1 != isAmbi2) return isAmbi2;                         // ambiguities always at end
-                      if(p1.idEpoch != p2.idEpoch) return (p1.idEpoch < p2.idEpoch); // epoch
-                      if(p1.rank    != p2.rank)    return (p1.rank    < p2.rank);    // process rank
-                      if(p1.idRecv  != p2.idRecv)  return (p1.idRecv  < p2.idRecv);  // idRecv
-                      return (p1.idTrans < p2.idTrans);                              // idTrans
+                      if(isAmbi1 != isAmbi2) return isAmbi2;                         // non-ambiguity parameters first
+                      if(p1.idEpoch != p2.idEpoch) return (p1.idEpoch < p2.idEpoch); // smaller epoch first
+                      if(p1.rank    != p2.rank)    return (p1.rank    < p2.rank);    // smaller process rank first
+                      if(p1.idRecv  != p2.idRecv)  return (p1.idRecv  < p2.idRecv);  // smaller recv index first
+                      return (p1.idTrans < p2.idTrans);                              // smaller transmitter index first
                     });
     auto iter = parameters.begin();
 
-    // epoch parameters
+    // epoch-dependent non-ambiguity parameters
     std::fill(blockCountEpoch_.begin(), blockCountEpoch_.end(), 0);
     for(UInt idEpoch : idEpochs)
     {
       newBlock();
+      // Number of block boundaries before inserting this epoch's parameters
       UInt blockEpochStart = blockIndices_.size();
       UInt idRecv = NULLINDEX;
       UInt countStation = 0;
       while((iter != parameters.end()) && (iter->idEpoch == idEpoch) && ((iter->idRecv == NULLINDEX) || (iter->idTrans == NULLINDEX)))
       {
-        if(iter->idRecv != idRecv) // next receiver?
+        if(iter->idRecv != idRecv) // reached next receiver or receiver-independent parameters?
           if(defaultBlockReceiverCount && ((iter->idRecv == NULLINDEX) || ((countStation++ % defaultBlockReceiverCount) == 0)))
             newBlock();
         idRecv = iter->idRecv;
@@ -142,7 +142,7 @@ void GnssNormalEquationInfo::calculateIndex(const Vector &recvProcess)
       blockCountEpoch_.at(idEpoch) = blockIndices_.size() - blockEpochStart + (blockSize(blockCount()-1) ? 1 : 0);
     }
 
-    // receiver interval parameters
+    // epoch-independent receiver interval parameters
     newBlock();
     blockInterval_ = blockCount()-1;
     UInt countStation = 0;
@@ -151,29 +151,32 @@ void GnssNormalEquationInfo::calculateIndex(const Vector &recvProcess)
       const UInt idRecv = iter->idRecv;
       if(defaultBlockReceiverCount && ((countStation++ % defaultBlockReceiverCount) == 0))
         newBlock();
-
+      // possible new block for a new receiver
       Bool firstBlock = TRUE;
       while((iter != parameters.end()) && (iter->idEpoch == NULLINDEX) && (iter->idRecv == idRecv) && (iter->idTrans == NULLINDEX))
       {
-        insert(iter++, firstBlock ? defaultBlockSizeInterval : 0); // do not split parameters of a receiver
+        // do not split interval parameters of the same receiver across multiple blocks
+        insert(iter++, firstBlock ? defaultBlockSizeInterval : 0);
         firstBlock = FALSE;
       }
     }
 
-    // transmitter interval parameters
+    // epoch-independent transmitter interval parameters
     newBlock();
     while((iter != parameters.end()) && (iter->idEpoch == NULLINDEX) && (iter->idRecv == NULLINDEX) && (iter->idTrans != NULLINDEX))
     {
       const UInt idTrans = iter->idTrans;
+      // possible new block for a new transmitter
       Bool firstBlock = TRUE;
       while((iter != parameters.end()) && (iter->idEpoch == NULLINDEX) && (iter->idRecv == NULLINDEX) && (iter->idTrans == idTrans))
       {
-        insert(iter++, firstBlock ? defaultBlockSizeInterval : 0); // do not split parameters of a transmitter
+        // do not split interval parameters of the same transmitter across multiple blocks
+        insert(iter++, firstBlock ? defaultBlockSizeInterval : 0);
         firstBlock = FALSE;
       }
     }
 
-    // other interval parameters
+    // epoch-independent other interval parameters
     newBlock();
     while((iter != parameters.end()) && (iter->idEpoch == NULLINDEX) && (iter->idRecv == NULLINDEX) && (iter->idTrans == NULLINDEX))
       insert(iter++, defaultBlockSizeInterval);
@@ -211,6 +214,7 @@ UInt GnssNormalEquationInfo::normalsBlockRank(UInt i, UInt k, UInt commSize)
       pRows++;
     const UInt pCols = commSize/pRows;
 
+    // rank index calculated in the row-major order
     return (i%pRows)*pCols+(k%pCols);
   }
   catch(std::exception &e)

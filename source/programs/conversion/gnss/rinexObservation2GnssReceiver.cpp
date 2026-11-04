@@ -76,13 +76,19 @@ class RinexObservation2GnssReceiver
 
   Double               rinexVersion, compactRinexVersion;
   Time                 timeOfFirstObs;
+  /// Station info from input station info file
   Platform             stationInfo;
+  /// Station info from RINEX header
   Platform             stationInfoRinex;
+  /// GNSS antenna info from RINEX header
   PlatformGnssAntenna  antennaRinex;
+  /// GNSS receiver info from RINEX header
   PlatformGnssReceiver receiverRinex;
   GnssReceiverArc      receiverArc;
 
+  /// Whether the receiver is a semi-codeless GPS receiver (observing C2D instead of C2W)
   Bool isSemiCodelessReceiver = FALSE;
+  /// List of semi-codeless receivers from input file
   std::vector<std::string> semiCodelessReceivers;
 
   std::vector<GnssType> useType, ignoreType;
@@ -93,19 +99,75 @@ class RinexObservation2GnssReceiver
   /// GNSS system to observation types mapping
   std::map<Char, std::vector<GnssType>> system2ObsTypes;
 
+  /** @brief Reads the header of the RINEX file.
+   * @param file Input file stream
+   * @param lineCount Number of lines to read
+   */
   void readHeader(InFile &file, UInt lineCount=MAX_UINT);
+
+  /** @brief Reads the observation data from the RINEX file.
+   * @param file Input file stream
+   */
   void readObservationData(InFile &file);
+
+  /** @brief Reads the observation data from the Compact RINEX file.
+   * Refer to Hatanaka, Y. (2008) A Compression Format and Tools for GNSS Observation Data,
+   * Bulletin of the Geographical Survey Institute, 55, 21-30.
+   * @param file Input file stream
+   */
   void readCompactObservationData(InFile &file);
+
+  /** @brief Checks the station info from the RINEX header against the provided station info.
+   * Raises warnings in case of differences.
+   */
   void checkStationInfo();
+
+  /** @brief Adds an epoch observations to the receiver data.
+   * @param time Time of the observation epoch
+   * @param satNumber Vector of satellite PRNs
+   * @param obs Vector of observations of each satellite
+   * @param clockError the epoch clock offset
+   */
   void addEpoch(const Time &time, const std::vector<GnssType> &satNumber, const std::vector<Vector> &obs, Double clockError=0.);
+
+  /** @brief Reads a line from the input file and extracts the label.
+   * @param file Input file stream
+   * @param line Output line read from the file
+   * @param label Output label extracted from the line
+   * @return TRUE if a line was successfully read, FALSE if end of file was reached
+   */
   Bool getLine(InFile &file, std::string &line, std::string &label) const;
 
-  /** @brief Tests if @p labelInLine contains @p label. */
+  /** @brief Tests if @p labelInLine contains @p label.
+   * If @p optional is FALSE, throws an exception if the label does not match.
+  */
   Bool testLabel(const std::string &labelInLine, const std::string &label, Bool optional=TRUE) const;
+
+  /** @brief Reads the epoch time from an epoch line in the RINEX observation file.
+   * @param line Line containing the epoch time
+   * @return Time object representing the epoch time
+   */
   Time readEpochTime(const std::string &line) const;
+
+  /** @brief Gets the observation types for a given GNSS system and time.
+   * @param prn PRN of the satellite
+   * @param time Time of the observation
+   * @return Vector of observation types
+   */
   std::vector<GnssType> getSystemObsTypes(const GnssType &prn, const Time &time) const;
+
+  /** @brief Reads an optional double value from a line in the RINEX file.
+   * @param line Line containing the value
+   * @param pos Position of the value in the line
+   * @param len Length of the value in the line
+   * @return Double value read from the line, or NaN if not present
+   */
   Double readOptionalDouble(const std::string &line, size_t pos, size_t len);
 
+  /** @brief Checks if GPS anti-spoofing is enabled for a given time.
+   * @param time Time to check
+   * @return TRUE if anti-spoofing is enabled, FALSE otherwise
+   */
   static Bool isGpsAntiSpoofingEnabled(const Time &time);
 
 public:
@@ -598,7 +660,6 @@ void RinexObservation2GnssReceiver::readObservationData(InFile &file)
 
 /***********************************************/
 
-// Compact RINEX reference: Hatanaka, Y. (2008) A Compression Format and Tools for GNSS Observation Data, Bulletin of the Geographical Survey Institute, 55, 21-30
 void RinexObservation2GnssReceiver::readCompactObservationData(InFile &file)
 {
   std::string line, label;
@@ -865,8 +926,9 @@ void RinexObservation2GnssReceiver::addEpoch(const Time &time, const std::vector
 
           const UInt idType = std::distance(obsTypes.begin(), iter);
           epoch.observation.push_back(obs.at(idSat)(idType));
+          // Convert the unit of phase measurements from cycles to meters
           if(type == GnssType::PHASE && obs.at(idSat)(idType) != 0.0)
-            epoch.observation.back() *= (type+sat).wavelength(); // cycles -> meters
+            epoch.observation.back() *= (type+sat).wavelength();
         }
       }
 

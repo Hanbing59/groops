@@ -109,18 +109,29 @@ std::vector<GnssParametrizationAmbiguities::Ambiguity*> GnssParametrizationAmbig
 /***********************************************/
 /***********************************************/
 
-// to share information between processes
+/** @brief Information related to ambiguities of one track */
 class GnssParametrizationAmbiguities::AmbiguityInfo
 {
 public:
+  // Pointer to the ambiguities of this track
   Ambiguity            *ambi;
   UInt                  idRecv, idTrans;
   UInt                  idEpochStart, idEpochEnd;
+  // Number of estimated ambiguity parameters
   UInt                  parameterCount;
-  std::vector<GnssType> typesAmbiguity, typesTrack;
-  // indicies of simplified normals to determine estimable ambiguities
-  std::vector<GnssType> typesFreqSys, typesNew;
-  UInt                  idxTrans, idxAmbi;
+  /// Old ambiguity type list (no ATTRIBUTE) for this track before the rank analysis
+  std::vector<GnssType> typesAmbiguity;
+  /// Phase types of the track
+  std::vector<GnssType> typesTrack;
+  /// New ambiguity type list (no ATTRIBUTE) for this track after the rank analysis
+  std::vector<GnssType> typesNew;
+  /// For each system-frequency phase type group: the list of original phase types
+  std::vector<GnssType> typesFreqSys;
+  /// For each system-frequency phase type group: index of the transmitter phase bias (no PRN and ATTRIBUTE)
+  UInt                  idxTrans;
+  /// For each system-frequency phase type group: index of the ambiguity
+  UInt                  idxAmbi;
+  /// For each system-frequency phase type group: index of the receiver phase bias for each original receiver phase bias
   std::vector<UInt>     idxRecv;
 
   AmbiguityInfo() : ambi(nullptr) {}
@@ -173,7 +184,8 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
         for(auto &track : recv->tracks)
           if(!track->ambiguity)
           {
-            auto ambi = new Ambiguity(track.get()); // track is owner of ambiguity
+            // Note that, the constructor also assigns the new ambiguity to the track.
+            auto ambi = new Ambiguity(track.get());
             for(auto &type : track->types)
               if((type == GnssType::PHASE) && !type.isInList(ambi->types))
                 ambi->types.push_back(type & ~GnssType::ATTRIBUTE);
@@ -202,8 +214,7 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
     if(!isEnabled(normalEquationInfo, name))
       return;
 
-    // distribute ambiguities to all nodes
-    // -----------------------------------
+    // List of ambiguities info of all tracks
     std::vector<AmbiguityInfo> ambiguityInfos;
     for(UInt idProcess=0; idProcess<Parallel::size(normalEquationInfo.comm); idProcess++)
     {
@@ -217,41 +228,46 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
       ambiguityInfos.insert(ambiguityInfos.end(), ambiguityInfosLocal.begin(), ambiguityInfosLocal.end());
     }
 
-    // sort with decreasing track length
+    // sort ambguities with decreasing track length
     std::stable_sort(ambiguityInfos.begin(), ambiguityInfos.end(), [](const AmbiguityInfo &a, const AmbiguityInfo &b)
                     {return (a.idEpochEnd-a.idEpochStart) > (b.idEpochEnd-b.idEpochStart);});
 
-    // =================================
-
-    // float biases at receivers
-    // -------------------------
+    // Sets types of phase signal biases for receivers
     for(auto &info : ambiguityInfos)
       for(GnssType &type : info.typesTrack)
         if(paraRecv.at(info.idRecv) && !type.isInList(paraRecv.at(info.idRecv)->types))
           paraRecv.at(info.idRecv)->types.push_back(type & ~GnssType::PRN);
 
-    std::vector<std::vector<GnssType>> typesRecv(paraRecv.size()); // float ambiguity at receiver
+    // list of types of phase bias (offset and trend) parameters for each receiver
+    std::vector<std::vector<GnssType>> typesRecv(paraRecv.size());
+    // number of receiver phase signal bias parameters
     UInt countParaRecv = 0;
     for(auto para : paraRecv)
       if(para)
       {
         auto &types = para->types;
+        // so that GLO types which differ only in the FDMA frequency-channel number become adjacent
         std::sort(types.begin(), types.end());
+        // list of types of phase bias (offset) parameters for this receiver (no PRN and FREQ_NO)
         std::vector<GnssType> typesBias;
+        // list of types of phase bias trend parameters for this receiver (no PRN, ATTRIBUTE and FREQ_NO)
         std::vector<GnssType> typesTrend;
         for(UInt idType=0; idType<types.size(); idType++)
         {
-          // count same types with different frequency numbers
+          // number of same types which may only differ by frequency numbers
           UInt count = 1;
           while((idType+count < types.size()) && ((types.at(idType+count) & ~GnssType::FREQ_NO) == types.at(idType)))
             count++;
-          // can type be represented by a trend? (need two adjacent freq. numbers)
+          // whether is the channel-related linear trend applicable ?
           Bool isTrend = FALSE;
+          // should be more than 2 channels otherwise no sense as for reducing parameters
           if(isLinearBias && (count > 2))
             for(UInt i=0; i<count-1; i++)
+              // at least one pair of channels with adjacent frequency numbers
               if((types.at(idType+i+1).frequencyNumber() - types.at(idType+i).frequencyNumber()) == 1)
               {
                 isTrend = TRUE;
+                // add the pair of phase types with adjacent frequency numbers as bias parameters for this receiver
                 typesRecv.at(para->recv->idRecv()).push_back(types.at(idType+i));
                 typesRecv.at(para->recv->idRecv()).push_back(types.at(idType+i+1));
                 break;
@@ -260,6 +276,7 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
           {
             typesBias.push_back (types.at(idType) & ~GnssType::FREQ_NO);
             if(!types.at(idType).isInList(typesTrend))
+              // Note that, phase types of the same frequency but with different attribute share the same bias trend.
               typesTrend.push_back(types.at(idType) & ~(GnssType::ATTRIBUTE+GnssType::FREQ_NO));
           }
           else
@@ -269,9 +286,9 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
               typesRecv.at(para->recv->idRecv()).push_back(types.at(idType+i));
             }
           idType += count-1;
-        } // for(idType)
+        }
 
-        // transformation matrix
+        // transformation matrix from estimated bias parameters (offset and trend, in cycles) to original biases (in meters)
         para->Bias = Matrix(types.size(), typesBias.size()+typesTrend.size());
         UInt idx;
         for(UInt i=0; i<types.size(); i++)
@@ -289,30 +306,31 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
           parameterNames.at(typesBias.size()+i) = ParameterName(para->recv->name(), "phaseBiasTrend("+typesTrend.at(i).str()+")");
         para->index = normalEquationInfo.parameterNamesReceiver(para->recv->idRecv(), parameterNames);
         countParaRecv += parameterNames.size();
-      } // for(paraRecv)
-
-    // =================================
+      }
 
     // determine estimable transmitter bias and integer ambiguities
     // setup simpified normal matrix and determine rank deficit via piviot cholesky
     // ----------------------------------------------------------------------------
-    std::vector<GnssType> typesFreqSys; // for each system & frequency
+
+    // system-frequency phase types (no PRN and ATTRIBUTE) from all ambiguities
+    std::vector<GnssType> typesFreqSys;
     for(auto &info : ambiguityInfos)
       for(GnssType &type : info.typesTrack)
         if(!type.isInList(typesFreqSys))
           typesFreqSys.push_back(type & (GnssType::TYPE + GnssType::FREQUENCY + GnssType::FREQ_NO + GnssType::SYSTEM));
 
+    // Loop over each system-frequency phase type, which may represent a set of phase types
     for(GnssType typeFreqSys : typesFreqSys)
     {
-      // setup parameter indices
-      // -----------------------
-      std::vector<std::pair<UInt, std::vector<GnssType>>> idTypeAmbi;  // idRecv,   GnssTypes
-      std::vector<std::pair<UInt, GnssType>>              idTypeRecv;  // idRecv,   GnssType w/o PRN
-      std::vector<std::pair<UInt, GnssType>>              idTypeTrans; // idRTrans, GnssType w/o ATTRIBUTE
+      // For each ambiguity parameter in the simplified normal equation: idRecv, set of original types with different ATTRIBUTEs
+      std::vector<std::pair<UInt, std::vector<GnssType>>> idTypeAmbi;
+      // For each receiver phase signal bias parameter in the simplified normal equation: idRecv, types (no PRN)
+      std::vector<std::pair<UInt, GnssType>>              idTypeRecv;
+      // For each transmitter phase signal bias parameter in the simplified normal equation: idTran, types (no PRN and ATTRIBUTE)
+      std::vector<std::pair<UInt, GnssType>>              idTypeTrans;
 
       for(auto &info : ambiguityInfos)
       {
-        // reset indices
         info.typesFreqSys.clear();
         for(GnssType &type : info.typesTrack)
           if((type == typeFreqSys) && !type.isInList(info.typesFreqSys))
@@ -323,7 +341,7 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
         if(!info.typesFreqSys.size())
           continue;
 
-        // integer ambiguities
+        // whether this track still has the ambiguity parameter corresponding to this signal group
         if(info.typesFreqSys.front().isInList(info.typesAmbiguity))
         {
           const std::pair<UInt, std::vector<GnssType>> idType(info.idRecv, info.typesFreqSys);
@@ -334,13 +352,16 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
           }
           else
           {
-            // following tracks with same types can directly setup as integer ambiguities
+            // Following tracks with same phase signal types can be directly set up as
+            // estimable integer ambiguities because we pick datum ambiguities only from
+            // ambiguities of different structure, i.e., different receivers and/or
+            // different phase signal sets.
             info.typesNew.push_back(info.typesFreqSys.front() & ~GnssType::ATTRIBUTE);
             continue;
           }
         }
 
-        // float biases at receivers
+        // accumulate the list of receiver phase signal biases for the simplified normal equation
         if(paraRecv.at(info.idRecv))
           for(UInt i=0; i<info.typesFreqSys.size(); i++)
             if(info.typesFreqSys.at(i).isInList(typesRecv.at(info.idRecv)))
@@ -351,7 +372,7 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
                 idTypeRecv.push_back(idType);
             }
 
-        // float biases at transmitters
+        // accumulate the list of transmitter phase signal biases for the simplified normal equation
         if(!normalEquationInfo.isEachReceiverSeparately && paraTrans.at(info.idTrans))
         {
           const std::pair<UInt, GnssType> idType(info.idTrans, info.typesFreqSys.front() & ~GnssType::ATTRIBUTE & ~GnssType::PRN);
@@ -359,11 +380,12 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
           if(info.idxTrans == idTypeTrans.size())
             idTypeTrans.push_back(idType);
         }
-      } // for(ambiguityInfos)
+      }
 
-      // system of normal equations
-      // --------------------------
-      Vector isTrans, isAmbi;
+      // Whether each transmitter phase signal bias is estimable
+      Vector isTrans;
+      // Whether each tracks' ambiguities are estimable
+      Vector isAmbi;
       if(Parallel::isMaster(normalEquationInfo.comm))
       {
         // block normal matrix (upper triangle)
@@ -374,9 +396,10 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
         Matrix Nta(idTypeTrans.size(), idTypeAmbi.size());  // trans x ambiguities
         Matrix Naa(idTypeAmbi.size(),  Matrix::SYMMETRIC);  // ambiguities x ambiguities
 
-        // pseudo observation equations n = bias_r + bias^t + N_r^t
+        // Accumulate the normal equation based on the simplified pseudo-observation equations: n = bias_r + bias^t + N_r^t
         for(auto &info : ambiguityInfos)
         {
+          // weighted by track length
           const Double w = info.idEpochEnd-info.idEpochStart+1;
           for(UInt i=0; i<info.typesFreqSys.size(); i++)
           {
@@ -396,7 +419,6 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
         }
 
         // block wise cholesky
-        // -------------------
         Double tolerance = -1;
         if(Nrr.size()) // receiver bias
         {
@@ -422,7 +444,7 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
         }
         if(Ntt.size()) // transmitter bias
         {
-          // Compute stopping value
+          // Compute stopping value if no receiver biases
           if(tolerance < 0)
           {
             for(UInt i=0; i<Ntt.rows(); i++)
@@ -444,7 +466,7 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
         }
         if(Naa.size()) // ambiguites
         {
-          // Compute stopping value
+          // Compute stopping value if no receiver and transmitter biases
           if(tolerance < 0)
           {
             for(UInt i=0; i<Naa.rows(); i++)
@@ -458,18 +480,16 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
           isAmbi.row(0, rank).fill(1.);
           isAmbi = Z.transformBack(isAmbi);
         }
-      } // if(isMaster)
+      }
       Parallel::broadCast(isTrans, 0, normalEquationInfo.comm);
       Parallel::broadCast(isAmbi,  0, normalEquationInfo.comm);
 
-      // store estimable float biases at transmitters
-      // --------------------------------------------
+      // store estimable phase signal biases at transmitters
       for(UInt i=0; i<idTypeTrans.size(); i++)
         if(isTrans(i))
           paraTrans.at(idTypeTrans.at(i).first)->types.push_back(idTypeTrans.at(i).second);
 
       // store estimable ambiguities
-      // ---------------------------
       for(auto &info : ambiguityInfos)
         if((info.idxAmbi != NULLINDEX) && isAmbi(info.idxAmbi))
           info.typesNew.push_back(info.typesFreqSys.front() & ~GnssType::ATTRIBUTE);
@@ -492,9 +512,7 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
         countParaTrans += parameterNames.size();
       }
 
-    // ambiguity parameters names
-    // --------------------------
-    // sort in temporal order
+    // Add parameters names of ambiguities
     std::stable_sort(ambiguityInfos.begin(), ambiguityInfos.end(), [](const AmbiguityInfo &a, const AmbiguityInfo &b) {return (a.idEpochStart+a.idEpochEnd) < (b.idEpochStart+b.idEpochEnd);});
     UInt countParaAmbi = 0;
     for(auto &info : ambiguityInfos)
@@ -503,7 +521,6 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
       if(info.typesNew != info.typesAmbiguity)
         info.parameterCount = info.typesNew.size();
 
-      // parameter names
       std::vector<ParameterName> parameterNames;
       ParameterName name(gnss->receivers.at(info.idRecv)->name()+"."+gnss->transmitters.at(info.idTrans)->name(),
                          "ambiguity", "", gnss->times.at(info.idEpochStart), gnss->times.at(info.idEpochEnd));

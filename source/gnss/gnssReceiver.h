@@ -143,7 +143,7 @@ public:
   /** @brief Returns the number of observed transmitters at a given epoch. */
   UInt idTransmitterSize(UInt idEpoch) const {return (idEpoch < observations_.size()) ? observations_.at(idEpoch).size() : 0;}
 
-  /** @brief Deletes the observations for a given transmitter and epoch.
+  /** @brief Deletes the observations for a given transmitter at a given epoch.
    * If no transmitters remain for the epoch after the deletion, the epoch will be disabled.
   */
   void deleteObservation(UInt idTrans, UInt idEpoch);
@@ -280,7 +280,7 @@ public:
   /**
    * @brief Splits a track at a given epoch into two new tracks.
    * After the splitting, the original track would be shortened to the epoch before the splitting epoch
-   * and the new track which starts at the splitting epoch would be added to the list of tracks and returned.
+   * and the new track which starts at the splitting epoch would be added to the end of the list of tracks and returned.
    * Track affiliations in observations and observation equations would be updated accordingly.
    * @param eqn The observation equations containing the reduced observations.
    * @param track The track to split.
@@ -302,8 +302,9 @@ public:
    * @param track The track for which to compute combinations.
    * @param[in] extraTypes The extra GNSS signal types to include.
    * @param[out] typesPhase Phase types found in this track, not including the extra types.
-   * @param[out] idEpochs Epochs in this track.
-   * @param[out] combinations The resulting combinations.
+   * @param[out] idEpochs Indexes of epochs composing this track.
+   * @param[out] T Transformation matrix from original phases to linearly combined phases (in cycles)
+   * @param[out] combinations Epoch-wisely estimated linearly combined phase biases (excluding the least accurate one).
    * @param[out] cycles2tecu The conversion factor from linear combination phase cycles to TECU.
    */
   void linearCombinations(ObservationEquationList &eqnList, GnssTrackPtr track, const std::vector<GnssType> &extraTypes,
@@ -426,7 +427,7 @@ public:
 
 /***** CLASS ***********************************/
 
-/** @brief Abstract class for a GNSS ambiguity. */
+/** @brief Abstract class for the GNSS ambiguity related to a track. */
 class GnssAmbiguity
 {
 public:

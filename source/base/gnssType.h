@@ -313,7 +313,7 @@ public:
    */
   Bool isInList(const std::vector<GnssType> &types, UInt &index) const;
 
-  /** @brief Returns the index of types vector. If not found NULLINDEX is returned. */
+  /** @brief Returns the index of a given type in the vector of types. If not found NULLINDEX is returned. */
   static UInt index(const std::vector<GnssType> &types, GnssType type);
 
   /**

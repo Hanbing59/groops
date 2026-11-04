@@ -410,7 +410,7 @@ void fillSymmetric(MatrixSliceRef A);
 * A must be quadratic and triangular, otherwise an exception is thrown. */
 void zeroUnusedTriangle(MatrixSliceRef A);
 
-/** @brief Copy the content of Matrix @a A in Matrix @a B.
+/** @brief Copy the content of Matrix @a A into Matrix @a B.
 * @warning Undefined for overlapping memory.
 * The @a type of matrix is @b not considered
 * (operation is always applied to both triangles). */
@@ -693,26 +693,42 @@ void triangularSolve(Double c, const_MatrixSliceRef W, MatrixSliceRef C);
 
 /***********************************************/
 
-/** @brief QR decomposition.
-* Computes a QR factorization of a real M-by-N matrix A.
-* The matrix Q is represented as a product of elementary reflectors
-* Q = H(0) H(1) . . . H(k), where k = min(m,n)-1.
-* Each H(i) has the form H(i) = I - tau(i) * v(i) * v(i)'
-* where tau is a real scalar, and v is stored on exit in A(i+1:m,i).
-* @param[in,out] A On exit, the elements on and above the diagonal of the array contain
-* the min(M,N)-by-N upper trapezoidal matrix R (R is upper triangular if m >= n);
-* the elements below the diagonal, with the vector tau, represent the orthogonal
-* matrix Q as a product of min(m,n) elementary reflectors.
-* @return  tau: The scalar factors of the elementary reflectors. */
+/**
+ * @brief Computes the QR factorization of a real m-by-n matrix A.
+ *
+ * The orthogonal matrix Q is represented as the product of a series of
+ * elementary Householder reflectors, i.e.,
+ * Q = H(0)H(1) . . . H(k), where k = min(m,n)-1.
+ * Each Householder elementary reflector H(i) has the form
+ * H(i) = I - tau(i) * v(i) * v(i)' where tau(i) is a real scalar, and v(i) is
+ * the Householder vector, stored on exit in A(i+1:m,i), i.e. the i-th column
+ * of the lower-triangular part of A.
+ * @param[in,out] A On exit, the elements on and above the diagonal of the
+ * matrix compose the min(m,n)-by-n upper trapezoidal matrix R, which instead
+ * will be upper triangular if m >= n. And the elements below the diagonal
+ * compose the Householder vectors, which, together with the vector @a tau,
+ * represent the orthogonal matrix Q as a product of min(m,n) elementary
+ * Householder reflectors.
+ * @return tau Scalar factors of the elementary Householder reflectors.
+ */
 Vector QR_decomposition(MatrixSliceRef A);
 
-/** @brief Q Multiplication.
-* Computes A := Q*A.
-* The matrix Q is represented as a product of elementary reflectors
-* Q = H(0) H(1) . . . H(k), where k = min(m,n)-1.
-* Each H(i) has the form H(i) = I - tau(i) * v(i) * v(i)'
-* where tau is a real scalar, and v is stored in B(i+1:m,i).
-* @see QR_decomposition */
+/**
+ * @brief Conduct the Q Multiplication, i.e. A := Q*A.
+ *
+ * The orthogonal matrix Q is represented as the product of a series of
+ * elementary Householder reflectors, i.e.,
+ * Q = H(0)H(1) . . . H(k), where k = min(m,n)-1.
+ * Each Householder elementary reflector H(i) has the form
+ * H(i) = I - tau(i) * v(i) * v(i)' where tau(i) is a real scalar, and v is
+ * the Householder vector, stored in B(i+1:m,i), i.e. the i-th column of the
+ * lower-triangular part of matrix B.
+ * @param[in] B Normaly resulting matrix from the QR factorization, where the
+ * lower-triangular part stores the Householder vectors
+ * @param[in] tau real scalars conresponding to each Householder vector
+ * @param[in,out] A
+ * @see QR_decomposition
+ */
 void QMult(const_MatrixSliceRef B, const Vector &tau, MatrixSliceRef A);
 
 /** @brief Q' Multiplication.

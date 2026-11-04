@@ -25,10 +25,12 @@ Matrix GnssLambda::phaseDecorrelation(const std::vector<GnssType> &types, Double
     if(types.size() == 1)
       return Matrix(1, 1, wavelengthFactor*types.at(0).wavelength());
 
-    // design matrix
-    // assume for every phase observation an additional range observation
-    // parameters: range, STEC, ambiguities for each phase observation
     const UInt dim = types.size();
+    // the design matrix:
+    // 1) rows, number of observations, for every phase observation,
+    //    there should be an range observation. And an additional row
+    //    for the constraint of the range parameter.
+    // 2) columns, number of parameters: range, STEC, ambiguities (in cycles) for each phase observation
     Matrix A(2*dim+1, 2+dim);
     for(UInt i=0; i<dim; i++)
     {
@@ -36,7 +38,7 @@ Matrix GnssLambda::phaseDecorrelation(const std::vector<GnssType> &types, Double
       A(i, 0)   = 1.;
       // STEC of phase observation
       A(i, 1)   = types.at(i).ionosphericFactor();
-      // ambiguity of phase observation
+      // ambiguity of phase observation, in cycles
       A(i, 2+i) = wavelengthFactor*types.at(i).wavelength();
       // range of code observations (100 times less accurate):
       A(i+dim, 0) = 1./100.;
@@ -47,13 +49,15 @@ Matrix GnssLambda::phaseDecorrelation(const std::vector<GnssType> &types, Double
 
     // solve & decorrelate
     QR_decomposition(A);
+    // inverse of the lower-right submatrix (ambiguities)
     inverse(A.slice(2, 2, dim, dim));
     Transformation Z(dim);
     choleskyTransform(A.slice(2, 2, dim, dim), Z, FALSE/*timing*/);
 
-    // Transformation matrix cycles -> meter
+    // Transformation matrix
     Matrix T = Z.transformBack(identityMatrix(types.size()));
     for(UInt idType=0; idType<types.size(); idType++)
+      // cycles -> meter
       T.row(idType) *= wavelengthFactor*types.at(idType).wavelength();
 
     return T;

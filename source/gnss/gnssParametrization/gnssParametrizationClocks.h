@@ -54,20 +54,42 @@ class GnssParametrizationClocks : public GnssParametrizationBase
   std::string                                  name, nameConstraint;
   PlatformSelectorPtr                          selectTransmitters, selectReceivers;
   PlatformSelectorPtr                          selectTransmittersZeroMean, selectReceiversZeroMean;
-  std::vector<Byte>                            selectedTransmitters, selectedReceivers;
-  std::vector<Byte>                            selectedTransmittersZeroMean, selectedReceiversZeroMean;
+  /// Whether each transmitter has been selected for the clock parametrization
+  std::vector<Byte>                            selectedTransmitters;
+  /// Whether each receiver has been selected for the clock parametrization
+  std::vector<Byte>                            selectedReceivers;
+  /// Whether each transmitter has been selected for the zero-mean constraint
+  std::vector<Byte>                            selectedTransmittersZeroMean;
+  /// Whether each receiver has been selected for the zero-mean constraint
+  std::vector<Byte>                            selectedReceiversZeroMean;
   FileName                                     fileNameReceiver, fileNameTransmitter;
   Bool                                         applyConstraint;
   Double                                       sigmaZeroMean;
-  std::vector<std::vector<GnssParameterIndex>> indexTrans, indexRecv; // for each trans/recv and epoch
-  std::vector<std::vector<Double>>             x0Trans, x0Recv;       // for each trans/recv and epoch
+  /// Index of clock parameters of each transmitter at each epoch in the normal equation
+  std::vector<std::vector<GnssParameterIndex>> indexTrans;
+  /// Index of clock parameters of each receiver at each epoch in the normal equation
+  std::vector<std::vector<GnssParameterIndex>> indexRecv;
+  /// Initial values of clock parameters of each transmitter at each epoch
+  std::vector<std::vector<Double>>             x0Trans;
+  /// Initial values of clock parameters of each receiver at each epoch
+  std::vector<std::vector<Double>>             x0Recv;
 
 public:
   GnssParametrizationClocks(Config &config);
 
   void   init(Gnss *gnss, Parallel::CommunicatorPtr comm) override;
+
+  /**
+   * @brief Count the number of epoch-wisely estimated transmitter and receiver parameters
+   * @param normalEquationInfo The GNSS normal equation info
+   * @param transCount Not used
+   * @param transCountEpoch Number of epoch-wisely estimated transmitter parameters
+   * @param recvCount Not used
+   * @param recvCountEpoch Number of epoch-wisely estimated receiver parameters
+   */
   void   requirements(GnssNormalEquationInfo &normalEquationInfo, std::vector<UInt> &transCount, std::vector<UInt> &transCountEpoch,
                       std::vector<UInt> &recvCount, std::vector<UInt> &recvCountEpoch) override;
+
   void   initParameter(GnssNormalEquationInfo &normalEquationInfo) override;
   void   aprioriParameter(const GnssNormalEquationInfo &normalEquationInfo, MatrixSliceRef x0) const override;
   void   designMatrix(const GnssNormalEquationInfo &normalEquationInfo, const GnssObservationEquation &eqn, GnssDesignMatrix &A) const override;

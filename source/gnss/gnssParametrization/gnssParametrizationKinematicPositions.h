@@ -49,17 +49,29 @@ class GnssParametrizationKinematicPositions : public GnssParametrizationBase
   Gnss                                        *gnss;
   std::string                                  name;
   PlatformSelectorPtr                          selectReceivers;
+  /// Whether each receiver has been selected for the kinematic position parametrization
   std::vector<Byte>                            selectedReceivers;
   FileName                                     fileNamePositions, fileNameCovariance;
-  std::vector<std::vector<GnssParameterIndex>> index; // for each receiver, each epoch
+  /// Index of kinematic position parameters of each receiver at each epoch in the normal equation
+  std::vector<std::vector<GnssParameterIndex>> index;
   std::vector<std::vector<Tensor3d>>           cov;
 
 public:
   GnssParametrizationKinematicPositions(Config &config);
 
   void   init(Gnss *gnss, Parallel::CommunicatorPtr comm) override;
+
+  /**
+   * @brief Count the number of to-be-estimated kinematic position parameters of each receiver
+   * @param normalEquationInfo The GNSS normal equation info
+   * @param transCount Not used
+   * @param transCountEpoch Not used
+   * @param recvCount Not used
+   * @param recvCountEpoch Number of to-be-estimated parameters of each receiver at each epoch
+   */
   void   requirements(GnssNormalEquationInfo &normalEquationInfo, std::vector<UInt> &transCount, std::vector<UInt> &transCountEpoch,
                       std::vector<UInt> &recvCount, std::vector<UInt> &recvCountEpoch) override;
+
   void   initParameter(GnssNormalEquationInfo &normalEquationInfo) override;
   void   aprioriParameter(const GnssNormalEquationInfo &normalEquationInfo, MatrixSliceRef x0) const override;
   void   designMatrix(const GnssNormalEquationInfo &normalEquationInfo, const GnssObservationEquation &eqn, GnssDesignMatrix &A) const override;

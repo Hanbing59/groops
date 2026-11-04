@@ -102,7 +102,14 @@ public:
   /** @brief Initializes each parametrization. */
   void init(Gnss *gnss, Parallel::CommunicatorPtr comm);
 
-  /** @brief How many observations are needed to estimate parameters? */
+  /**
+   * @brief Count the number of estimated parameters for each transmitter and receiver
+   * @param normalEquationInfo The normal equation information.
+   * @param transCount Number of non-epoch-wisely estimated parameters of each transmitter
+   * @param transCountEpoch Number of epoch-wisely estimated parameters of each transmitter
+   * @param recvCount Number of non-epoch-wisely estimated parameters of each receiver
+   * @param recvCountEpoch Number of epoch-wisely estimated parameters of each receiver
+   */
   void requirements(GnssNormalEquationInfo &normalEquationInfo, std::vector<UInt> &transCount, std::vector<UInt> &transCountEpoch,
                     std::vector<UInt> &recvCount, std::vector<UInt> &recvCountEpoch);
 

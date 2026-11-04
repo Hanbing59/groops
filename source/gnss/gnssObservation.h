@@ -130,7 +130,7 @@ public:
   /**
    * @brief Returns true if required GNSS observation types specified by @a group are available.
    * @param group The GNSS observation group to check for availability.
-   * @param types List of available GNSS observation types.
+   * @param types List of available GNSS observation types beloning to the group.
    * @return True if the required GNSS observation types are available, false otherwise.
    * @note If @a group contains CODE or PHASE, code or phase observations from dual-frequency signals are required, respectively.
    */

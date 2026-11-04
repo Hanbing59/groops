@@ -1528,6 +1528,7 @@ Vector QR_decomposition(MatrixSliceRef A)
     if(A.isRowMajorOrder())
       throw(Exception("A.trans not implemented"));
 
+    // Scalar factors of the elementary Householder reflectors
     Vector tau (A.columns());
     const Int info = lapack_dgeqrf(A.rows(), A.columns(), A.field(), A.ld(), tau.field());
     if(info!=0)

@@ -205,11 +205,14 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
     if(!parametrization)
       throw(Exception("no parametrization given"));
 
-    // disable unuseable transmitters/receivers/epochs
-    // -----------------------------------------------
-    // check number of required observations
-    std::vector<UInt> transCount(transmitters.size(), 0), transCountEpoch(transmitters.size(), 0);
-    std::vector<UInt> recvCount(receivers.size(), 0),     recvCountEpoch(receivers.size(), 0);
+    // Number of estimated parameters for each transmitter
+    std::vector<UInt> transCount(transmitters.size(), 0);
+    // Number of epoch-wisely estimated parameters for each transmitter
+    std::vector<UInt> transCountEpoch(transmitters.size(), 0);
+    // Number of estimated parameters for each receiver
+    std::vector<UInt> recvCount(receivers.size(), 0);
+    // Number of epoch-wisely estimated parameters for each receiver
+    std::vector<UInt> recvCountEpoch(receivers.size(), 0);
     parametrization->requirements(normalEquationInfo, transCount, transCountEpoch, recvCount, recvCountEpoch);
     UInt disabledEpochsTrans = 0;
     UInt disabledEpochsRecv = 0;
@@ -217,10 +220,11 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
     {
       UInt mustSync = 0;
 
-      // disable transmitters
+      // Do the check for transmitters
       for(auto trans : transmitters)
         if(trans->useable() && (transCount.at(trans->idTrans()) || transCountEpoch.at(trans->idTrans())))
         {
+          // number of usable receivers at each epoch for this transmitter
           Vector countEpoch(times.size());
           for(const auto &recv : receivers)
             if(normalEquationInfo.estimateReceiver.at(recv->idRecv()) && recv->isMyRank())
@@ -241,7 +245,7 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
                 if(recv->isMyRank() && recv->observation(trans->idTrans(), idEpoch))
                   recv->deleteObservation(trans->idTrans(), idEpoch);
             }
-
+          // number of epochs that have more usable receivers than the number of epoch-wisely estimated parameters
           UInt epochCount = 0;
           for(UInt idEpoch : normalEquationInfo.idEpochs)
             if(countEpoch(idEpoch) > transCountEpoch.at(trans->idTrans()))
@@ -258,14 +262,16 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
           }
         }
 
-      // disable receivers
+      // Do the check for receivers
       for(auto recv : receivers)
         if(normalEquationInfo.estimateReceiver.at(recv->idRecv()) && recv->isMyRank() && (recvCount.at(recv->idRecv()) || recvCountEpoch.at(recv->idRecv())))
         {
+          // number of epochs that have more usable transmitters than the number of epoch-wisely estimated parameters
           UInt epochCount = 0;
           for(UInt idEpoch : normalEquationInfo.idEpochs)
             if(recv->useable(idEpoch))
             {
+              // number of useable transmitters at this epoch for this receiver
               UInt count = 0;
               for(auto trans : transmitters)
                 if(trans->useable(idEpoch) && recv->observation(trans->idTrans(), idEpoch))
@@ -311,6 +317,8 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
 
     // distribute process id of receivers
     // ----------------------------------
+
+    // Process IDs of each receiver
     Vector recvProcess(receivers.size());
     for(UInt idRecv=0; idRecv<receivers.size(); idRecv++)
       if(receivers.at(idRecv)->isMyRank())

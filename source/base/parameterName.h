@@ -19,29 +19,38 @@
 /***** CLASS ***********************************/
 
 /**
-* @brief Parameter name representation.
-* @ingroup base */
+ * @brief Parameter name representation.
+ * @ingroup base
+ */
 class ParameterName
 {
 public:
-  std::string object;    //!< Object this parameter refers to, e.g. graceA, G023, earth, ...
-  std::string type;      //!< Type of this parameter, e.g. accBias, position.x, ...
-  std::string temporal;  //!< Temporal representation of this parameter, e.g. trend, polynomial.degree1, ...
-  std::string interval;  //!< Interval/epoch this parameter represents, e.g. 2017-01-01_00-00-00_2017-01-02_00-00-00, 2018-01-01_00-00-00
+  /// Object this parameter refers to, e.g. graceA, G023, earth, ...
+  std::string object;
+  /// Type of this parameter, e.g. accBias, position.x, ...
+  std::string type;
+  /// Temporal representation of this parameter, e.g. trend, polynomial.degree1, ...
+  std::string temporal;
+   /// Interval/epoch this parameter represents, e.g. 2017-01-01_00-00-00_2017-01-02_00-00-00, 2018-01-01_00-00-00
+  std::string interval;
 
-  /** @brief Constructor. All parameters are optional.
-  * @param object    Object this parameter refers to, e.g. graceA, G023, earth, ...
-  * @param type      Type of this parameter, e.g. accBias, position.x, ...
-  * @param temporal  Temporal representation of this parameter, e.g. trend, polynomial.degree1, ...
-  * @param timeStart Start of interval or point in time which this parameter represents
-  * @param timeEnd   End of interval which this parameter represents  */
+  /**
+   * @brief Constructor. All parameters are optional.
+   * @param object Object this parameter refers to, e.g. graceA, G023, earth, ...
+   * @param type Type of this parameter, e.g. accBias, position.x, ...
+   * @param temporal Temporal representation of this parameter, e.g. trend, polynomial.degree1, ...
+   * @param timeStart Start of interval or point in time which this parameter represents
+   * @param timeEnd End of interval which this parameter represents
+   */
   ParameterName(const std::string &object="", const std::string &type="", const std::string &temporal="", const Time &timeStart=Time(), const Time &timeEnd=Time());
 
-  /** @brief Constructor.
-  * @param object   Object this parameter refers to, e.g. graceA, G023, earth, ...
-  * @param type     Type of this parameter, e.g. accBias, position.x, ...
-  * @param temporal Temporal representation of this parameter, e.g. trend, polynomial.degree1, ...
-  * @param interval Interval/epoch this parameter represents, e.g. 2017-01-01_00-00-00_2017-01-02_00-00-00, 2018-01-01_00-00-00 */
+  /**
+   * @brief Constructor.
+   * @param object Object this parameter refers to, e.g. graceA, G023, earth, ...
+   * @param type ype of this parameter, e.g. accBias, position.x, ...
+   * @param temporal Temporal representation of this parameter, e.g. trend, polynomial.degree1, ...
+   * @param interval Interval/epoch this parameter represents, e.g. 2017-01-01_00-00-00_2017-01-02_00-00-00, 2018-01-01_00-00-00
+   */
   ParameterName(const std::string &object, const std::string &type, const std::string &temporal, const std::string &interval);
 
   /** @brief Returns the separator between parts of the parameter name. */
@@ -75,4 +84,3 @@ public:
 /***********************************************/
 
 #endif
-

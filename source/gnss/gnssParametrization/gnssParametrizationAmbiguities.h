@@ -68,56 +68,75 @@ The \file{parameter names}{parameterName} are
 * @see GnssParametrization */
 class GnssParametrizationAmbiguities : public GnssParametrizationBase
 {
-  // float phase biases
+  /** @brief Phase signal biases of receivers */
   class ParameterRecv
   {
   public:
     GnssReceiverPtr       recv;
     GnssParameterIndex    index;
-    std::vector<GnssType> types; // without PRN
-    Matrix                Bias;  // [cycles -> m]
+    /// Phase signal types without PRN
+    std::vector<GnssType> types;
+    /// transformation matrix from estimated biases to original biases [cycles -> m]
+    Matrix                Bias;
   };
 
+  /** @brief Phase signal biases of transmitters */
   class ParameterTrans
   {
   public:
     GnssTransmitterPtr    trans;
     GnssParameterIndex    index;
-    std::vector<GnssType> types; // without ATTRIBUTE
-    Matrix                Bias;  // [cycles -> m]
+    /// Phase signal types without ATTRIBUTE
+    std::vector<GnssType> types;
+    /// [cycles -> m]
+    Matrix                Bias;
   };
 
+  /** @brief Phase ambiguities of a track */
   class Ambiguity : public GnssAmbiguity
   {
   public:
-    std::vector<GnssType> types;      // without ATTRIBUTE
-    Matrix                T;          // Matrix to transform ambiguities to observations [cycles -> m]
-    Vector                value;      // ambiguities in cycles
-    GnssParameterIndex    index;      // index in the parameter vector
+    /// Phase signal types (no ATTRIBUTE) of ambiguities
+    std::vector<GnssType> types;
+    /// Transformation matrix from phase linear combinations (in cycles) to original phases (in meters)
+    Matrix                T;
+    /// value of each ambiguity parameter, in cycles
+    Vector                value;
+    /// index in the parameter vector
+    GnssParameterIndex    index;
     Vector                resolved;
 
     explicit Ambiguity(GnssTrack *track) : GnssAmbiguity(track) {}
 
+    /** @brief Gets the values of a list of original ambiguities based on the estimated set of ambiguities. */
     Vector ambiguities(const std::vector<GnssType> &types) const override;
   };
 
-  class AmbiguityInfo; // to share information between processes
+  class AmbiguityInfo;
 
   Gnss                           *gnss;
   std::string                     name;
   PlatformSelectorPtr             selectTransmitters, selectReceivers;
+  /// List of estimated transmitter phase signal biases
   std::vector<ParameterTrans*>    paraTrans;
+  /// List of estimated receiver phase signal biases
   std::vector<ParameterRecv*>     paraRecv;
+  /// Whether assumes a linear relationship between receiver phase bias and frequency channel for GLONASS
   Bool                            isLinearBias;
 
+  /** @brief Get the list of pointers of ambiguities of receivers belonging to the current process. */
   std::vector<Ambiguity*> getAmbiguities() const;
 
 public:
   GnssParametrizationAmbiguities(Config &config);
  ~GnssParametrizationAmbiguities();
 
+  /** @brief Initializes lists of transmitter and receiver phase signal biases */
   void   init(Gnss *gnss, Parallel::CommunicatorPtr comm) override;
+
+  /** @brief Determines the lists of phase signal bias and ambiguity parameters. */
   void   initParameter(GnssNormalEquationInfo &normalEquationInfo) override;
+
   void   aprioriParameter(const GnssNormalEquationInfo &normalEquationInfo, MatrixSliceRef x0) const override;
   void   designMatrix(const GnssNormalEquationInfo &normalEquationInfo, const GnssObservationEquation &eqn, GnssDesignMatrix &A) const override;
   Double ambiguityResolve(const GnssNormalEquationInfo &normalEquationInfo, MatrixDistributed &normals, std::vector<Matrix> &n, Double &lPl, UInt &obsCount,
