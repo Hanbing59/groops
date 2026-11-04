@@ -41,7 +41,7 @@ void FileRemove::run(Config &config, Parallel::CommunicatorPtr /*comm*/)
   {
     std::vector<FileName> fileNames;
 
-    readConfig(config, "files", fileNames, Config::MUSTSET, "", "");
+    readConfig(config, "files", fileNames, Config::OPTIONAL, "", "");
     if(isCreateSchema(config)) return;
 
     for(UInt i=0; i<fileNames.size(); i++)
