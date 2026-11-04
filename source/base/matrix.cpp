@@ -1287,8 +1287,10 @@ Matrix leastSquares(MatrixSliceRef A, MatrixSliceRef l)
   {
     if((A.getType()!=Matrix::GENERAL)||(l.getType()!=Matrix::GENERAL))
       throw(Exception("Matrix A and l must be GENERAL"));
-    if((A.rows()<A.columns())||(A.rows()!=l.rows()))
-      throw(Exception("Dimension error"));
+    if(A.rows()<A.columns())
+      throw(Exception("Less rows than columns in A"));
+    if(A.rows()!=l.rows())
+      throw(Exception("Inconsistent rows in A and l"));
     if(l.isRowMajorOrder())
       throw(Exception("l must not be transposed"));
 

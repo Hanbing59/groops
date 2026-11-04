@@ -325,9 +325,13 @@ void GnssReceiver::readObservations(const FileName &fileName, const std::vector<
     // Number of deleted epochs (epoch-satellite pairs) due to different reasons for each (requested) transmitter
     std::map<GnssType, std::vector<UInt>> countDeletedEpo;
     for(const auto &transmitter : transmitters)
-      countDeletedEpo[transmitter->PRN()] = std::vector<UInt>(5, 0);
+      countDeletedEpo[transmitter->PRN()] = std::vector<UInt>(4, 0);
+    // Number of observed epochs (epoch-satellite pairs) for each (non-requested) transmitter
+    std::map<GnssType, UInt> countObservedEpochs;
     // Number of matched observation epochs
     UInt countMatchedEpochs = 0;
+    // Number of deleted observation epochs
+    UInt countDeletedEpochs = 0;
     // loop over observation epochs
     for(const auto &epoch : arc)
     {
@@ -362,15 +366,22 @@ void GnssReceiver::readObservations(const FileName &fileName, const std::vector<
       // loop over each satellite observed at this epoch
       for(GnssType satType : epoch.satellite)
       {
-        // Number of epochs before filtering for this transmitter
-        countDeletedEpo[satType][0]++;
         // Index of this satellite in the transmitters list
         const UInt idTrans = std::distance(transmitters.begin(), std::find_if(transmitters.begin(), transmitters.end(),
                                                                               [&](auto t) {return t->PRN() == satType;}));
         // Possibly emitted GNSS types of this transmitter at this epoch
         std::vector<GnssType> transmitterTypes;
         if(idTrans < transmitters.size())
+        {
           transmitterTypes = transmitters.at(idTrans)->definedTypes(times.at(idEpoch));
+          // Number of epochs before filtering for this transmitter
+          countDeletedEpo[satType][0]++;
+        }
+        else
+        {
+          // Increment the count of observed epochs for this non-requested transmitter
+          countObservedEpochs[satType]++;
+        }
 
         // repair GLONASS frequency number
         if((satType == GnssType::GLONASS) && transmitterTypes.size() && (transmitterTypes.front().frequencyNumber() != 9999))
@@ -433,28 +444,28 @@ void GnssReceiver::readObservations(const FileName &fileName, const std::vector<
               obs->push_back(GnssSingleObservation(type, epoch.observation.at(idObs)));
           }
 
+        if(idTrans >= transmitters.size())
+        {
+          // Not requested transmitter
+          delete obs;
+          continue;
+        }
         if(obs->size() == 0)
         {
           countDeletedEpo[satType][1]++;
           delete obs;
           continue;
         }
-        if(idTrans >= transmitters.size())
-        {
-          countDeletedEpo[satType][2]++;
-          delete obs;
-          continue;
-        }
         if(!obs->init(*this, *transmitters.at(idTrans), rotationCrf2Trf, idEpoch, elevationCutOff, phaseWindup(idTrans)))
         {
-          countDeletedEpo[satType][3]++;
+          countDeletedEpo[satType][2]++;
           delete obs;
           continue;
         }
         std::vector<GnssType> types;
         if(!obs->observationList(group, types))
         {
-          countDeletedEpo[satType][4]++;
+          countDeletedEpo[satType][3]++;
           delete obs;
           continue;
         }
@@ -472,7 +483,10 @@ void GnssReceiver::readObservations(const FileName &fileName, const std::vector<
       }
 
       if((observations_.size() <= idEpoch) || (observations_[idEpoch].size() == 0))
+      {
+        countDeletedEpochs++;
         disable(idEpoch, "no useable observations found (elevationCutOff, use/ignoreTypes, defined receiver/transmitter types, missing antenna patterns)");
+      }
       idEpoch++;
     }
 
@@ -491,10 +505,10 @@ void GnssReceiver::readObservations(const FileName &fileName, const std::vector<
     copyObservations2ContinuousMemoryBlock();
 
     std::stringstream ss;
-    ss << "readObservations(), matched epo Nr.=" << countMatchedEpochs;
+    ss << "readObservations(), matched epo # =" << countMatchedEpochs << ", deleted epo # =" << countDeletedEpochs;
 
-    std::vector<UInt> countDeletedEpoAll(5, 0);
-    ss << std::endl << std::string(50, ' ') << "epo # of org, del due to reasons 1-4, left";
+    std::vector<UInt> countDeletedEpoAll(4, 0);
+    ss << std::endl << std::string(50, ' ') << "epo # of org, del due to reasons 1-3, left";
     for(const auto &x : countDeletedEpo)
     {
       if(!x.second[0])
@@ -503,20 +517,27 @@ void GnssReceiver::readObservations(const FileName &fileName, const std::vector<
                                                                   << "   " << x.second[1]%"%6i"s
                                                                   << "   " << x.second[2]%"%6i"s
                                                                   << "   " << x.second[3]%"%6i"s
-                                                                  << "   " << x.second[4]%"%6i"s
-                                                                  << "   " << (x.second[0] - x.second[1] - x.second[2] - x.second[3] - x.second[4])%"%6i"s;
+                                                                  << "   " << (x.second[0] - x.second[1] - x.second[2] - x.second[3])%"%6i"s;
       countDeletedEpoAll[0] += x.second[0];
       countDeletedEpoAll[1] += x.second[1];
       countDeletedEpoAll[2] += x.second[2];
       countDeletedEpoAll[3] += x.second[3];
-      countDeletedEpoAll[4] += x.second[4];
     }
     ss << std::endl << std::string(50, ' ') << "SUM" << " = " << countDeletedEpoAll[0]%"%6i"s
                                                      << "   " << countDeletedEpoAll[1]%"%6i"s
                                                      << "   " << countDeletedEpoAll[2]%"%6i"s
                                                      << "   " << countDeletedEpoAll[3]%"%6i"s
-                                                     << "   " << countDeletedEpoAll[4]%"%6i"s
-                                                     << "   " << (countDeletedEpoAll[0] - countDeletedEpoAll[1] - countDeletedEpoAll[2] - countDeletedEpoAll[3] - countDeletedEpoAll[4])%"%6i"s;
+                                                     << "   " << (countDeletedEpoAll[0] - countDeletedEpoAll[1] - countDeletedEpoAll[2] - countDeletedEpoAll[3])%"%6i"s;
+    ss << std::endl;
+
+    UInt countObservedEpochsAll = 0;
+    ss << std::endl << std::string(50, ' ') << "epo # of non-requested transmitters";
+    for(const auto &x : countObservedEpochs)
+    {
+      ss << std::endl << std::string(50, ' ') << x.first.prnStr() << " = " << x.second%"%6i"s;
+      countObservedEpochsAll += x.second;
+    }
+    ss << std::endl << std::string(50, ' ') << "SUM" << " = " << countObservedEpochsAll%"%6i"s;
 
     preprocessingInfo(ss.str());
   }
@@ -785,6 +806,8 @@ std::vector<Vector3d> GnssReceiver::estimateInitialClockErrorFromCodeObservation
     const UInt countEpochParameters  = (estimateKinematicPosition ? 3 : 0) + 1;
     // Count the number of deleted epochs
     UInt countDisabled = 0;
+    // Number of deleted epochs for each transmitter
+    std::map<GnssType, UInt> countDisabledTrans;
     for(UInt iter=0; iter<10; iter++)
     {
       // setup observation equations: position, clock
@@ -817,6 +840,12 @@ std::vector<Vector3d> GnssReceiver::estimateInitialClockErrorFromCodeObservation
           if(!obsCount || (eqnList.size() <= countEpochParameters))
           {
             countDisabled++;
+            for(UInt idTrans=0; idTrans<idTransmitterSize(idEpoch); idTrans++)
+              if(observation(idTrans, idEpoch))
+                countDisabledTrans[transmitters.at(idTrans)->PRN()]++;
+            logWarning << "estimateInitialClockErrorFromCodeObservations(): " << name() << " DEL epoch "
+                       << times.at(idEpoch).dateTimeStr() << " not enough RANGE obs to estimate clock errors, "
+                       << eqnList.size() << ", " << obsCount << " (epo par # " << countEpochParameters << ")" << Log::endl;
             disable(idEpoch, "not enough observations to estimate clock errors");
             continue;
           }
@@ -862,8 +891,10 @@ std::vector<Vector3d> GnssReceiver::estimateInitialClockErrorFromCodeObservation
 
       if(!listEpoch.size() || (maxSat < countStaticParameters+countEpochParameters))
       {
-       disable("only maximum "+maxSat%"%i satellites tracked for any epoch"s);
-       return posOld;
+        logWarning << "estimateInitialClockErrorFromCodeObservations(): " << name() << " diabled due to maximum only " << maxSat
+                   << " satellites tracked for any epoch, but need at least "<< (countStaticParameters+countEpochParameters) << Log::endl;
+        disable("only maximum "+maxSat%"%i satellites tracked for any epoch"s);
+        return posOld;
       }
 
       // estimate static parameters
@@ -914,6 +945,8 @@ std::vector<Vector3d> GnssReceiver::estimateInitialClockErrorFromCodeObservation
           maxPosDiff = std::max(maxPosDiff, norm(y.row(1, 3)));
         }
       }
+      logInfo << "estimateInitialClockErrorFromCodeObservations(): " << name() << " iteration " << (iter+1)%"%2i"s
+              << ", maxPosDiff = " << maxPosDiff%"%11.2f"s << "m" << Log::endl;
 
       // check convergence
       // -----------------
@@ -921,7 +954,19 @@ std::vector<Vector3d> GnssReceiver::estimateInitialClockErrorFromCodeObservation
         break;
     }
 
-    preprocessingInfo("estimateInitialClockErrorFromCodeObservations(), disabled "+countDisabled%"%i epochs due to insufficient observations"s);
+    std::stringstream ss;
+    ss << "estimateInitialClockErrorFromCodeObservations(), " << countDisabled << " epochs disabled due to insufficient observations";
+
+    UInt countDisabledTransAll = 0;
+    ss << std::endl <<std::string(50, ' ') << "epo # disabled for each transmitter";
+    for(const auto &x : countDisabledTrans)
+    {
+      ss << std::endl <<std::string(50, ' ') << x.first.prnStr() << " = " << x.second%"%6i"s;
+      countDisabledTransAll += x.second;
+    }
+    ss << std::endl <<std::string(50, ' ') << "SUM" << " = " << countDisabledTransAll%"%6i"s;
+
+    preprocessingInfo(ss.str());
 
     // restore apriori positions and return new positions
     std::swap(pos, posOld);
@@ -989,7 +1034,7 @@ void GnssReceiver::disableEpochsWithGrossCodeObservationOutliers(ObservationEqua
       }
 
     std::stringstream ss;
-    ss << "disableEpochsWithGrossCodeObservationOutliers(), disabled " << countDisabled << " epochs (" << (outlierRatio * 100) << "% of observed satellites)";
+    ss << "disableEpochsWithGrossCodeObservationOutliers(), " << countDisabled << " epochs disabled (" << (outlierRatio * 100) << "% of observed satellites)";
 
     std::vector<UInt> countDeletedEpoAll(3, 0);
     for(const auto &x : countDeletedEpo)
@@ -1208,6 +1253,12 @@ void GnssReceiver::removeLowElevationTracks(ObservationEquationList &eqnList, An
   {
     // count the number of total deleted tracks
     UInt countDeleted = 0;
+    // Number of tracks deleted for each transmitter
+    std::map<GnssType, UInt> countDeletedTrk;
+    // Number of epochs deleted for each transmitter
+    std::map<GnssType, UInt> countDeletedEpo;
+    // Count the number of disabled epochs
+    UInt countDisabled = 0;
     for(UInt idTrack=tracks.size(); idTrack-->0;)
     {
       const UInt idTrans = tracks.at(idTrack)->transmitter->idTrans();
@@ -1222,11 +1273,44 @@ void GnssReceiver::removeLowElevationTracks(ObservationEquationList &eqnList, An
       if(removeTrack)
       {
         countDeleted++;
-        deleteTrack(idTrack);
+        countDeletedTrk[tracks.at(idTrack)->transmitter->PRN()]++;
+        countDeletedEpo[tracks.at(idTrack)->transmitter->PRN()] += tracks.at(idTrack)->countObservations();
+        for(UInt idEpoch=tracks.at(idTrack)->idEpochStart; idEpoch<=tracks.at(idTrack)->idEpochEnd; idEpoch++)
+        {
+          if(!observation(tracks.at(idTrack)->transmitter->idTrans(), idEpoch))
+            continue;
+          observations_[idEpoch][tracks.at(idTrack)->transmitter->idTrans()] = nullptr;
+          if(std::all_of(observations_[idEpoch].begin(), observations_[idEpoch].end(), [](auto obs) {return obs == nullptr;}))
+          {
+            countDisabled++;
+            disable(idEpoch, "no valid transmitters left at this epoch");
+          }
+          if(!useable())
+            break;
+        }
+        tracks.erase(tracks.begin()+idTrack);
       }
     }
     std::stringstream ss;
-    ss << "removeLowElevationTracks(), deleted " << countDeleted << " tracks (" << minElevation*RAD2DEG << " degrees)";
+    ss << "removeLowElevationTracks(), " << countDeleted << " tracks removed (" << minElevation*RAD2DEG << " degrees), "
+                                         << countDisabled << " epochs disabled";
+
+    UInt countDeletedEpoAll = 0;
+    for(const auto &x : countDeletedEpo)
+    {
+      ss << std::endl << std::string(50, ' ') << "deleted epo # " << x.first.prnStr() << " = " << x.second%"%6i"s;
+      countDeletedEpoAll += x.second;
+    }
+    ss << std::endl << std::string(50, ' ') << "deleted epo # " << "SUM" << " = " << countDeletedEpoAll%"%6i"s;
+    ss << std::endl;
+
+    UInt countDeletedTrkAll = 0;
+    for(const auto &x : countDeletedTrk)
+    {
+      ss << std::endl << std::string(50, ' ') << "deleted trk # " << x.first.prnStr() << " = " << x.second%"%6i"s;
+      countDeletedTrkAll += x.second;
+    }
+    ss << std::endl << std::string(50, ' ') << "deleted trk # " << "SUM" << " = " << countDeletedTrkAll%"%6i"s;
 
     preprocessingInfo(ss.str());
   }
@@ -1297,7 +1381,7 @@ std::vector<GnssType> GnssReceiver::getExtraTypes(const ObservationEquationList 
 /***********************************************/
 
 void GnssReceiver::linearCombinations(ObservationEquationList &eqnList, GnssTrackPtr track, const std::vector<GnssType> &extraTypes,
-                                      std::vector<GnssType> &typesPhase, std::vector<UInt> &idEpochs, Matrix &combinations, Double &cycles2tecu) const
+                                      std::vector<GnssType> &typesPhase, std::vector<UInt> &idEpochs, Matrix &T, Matrix &combinations, Double &cycles2tecu) const
 {
   try
   {
@@ -1313,17 +1397,17 @@ void GnssReceiver::linearCombinations(ObservationEquationList &eqnList, GnssTrac
             typesPhase.push_back(type);
       }
 
-    // Inverse transformation matrix from orignial phase biases (in cycles) to the decorrelated linear combinations (in meters)
-    const Matrix Bias = GnssLambda::phaseDecorrelation(typesPhase, wavelengthFactor);
+    // Transformation matrix from phase linear combinations (in cycles) to original phases (in meters)
+    T = GnssLambda::phaseDecorrelation(typesPhase, wavelengthFactor);
     // epoch-wise estimates of the linear combinations of phase biases (excluding the least accurate one)
-    combinations = Matrix(idEpochs.size(), Bias.columns()-1);
+    combinations = Matrix(idEpochs.size(), T.columns()-1);
     UInt row = 0;
     for(UInt idEpoch : idEpochs)
     {
       const GnssObservationEquation &eqn = *eqnList(track->transmitter->idTrans(), idEpoch);
       Vector l = eqn.l;
       // design matrix: columns correspond to range, STEC and phase biases
-      Matrix A(l.rows(), Bias.columns()+2);
+      Matrix A(l.rows(), T.columns()+2);
       UInt idx;
       for(UInt idType=0; idType<eqn.types.size(); idType++)
         if(eqn.types.at(idType).isInList(typesPhase, idx) || (eqn.types.at(idType) == GnssType::RANGE))
@@ -1336,25 +1420,32 @@ void GnssReceiver::linearCombinations(ObservationEquationList &eqnList, GnssTrac
           A(idType, 1) = eqn.types.at(idType).ionosphericFactor();
           // phase observation, replace the original phase ambiguity parameter with linearly combined ones
           if(idx != NULLINDEX)
-            copy(Bias.row(idx), A.slice(idType, 2, 1, Bias.columns()));
+            copy(T.row(idx), A.slice(idType, 2, 1, T.columns()));
           // Normalize the design matrix by the standard deviation of the observation
           A.row(idType) *= 1./eqn.sigma0(idType);
         }
-
-      // skip the first, i.e. the least accurate linear combination
-      copy(leastSquares(A, l).row(2+1, Bias.columns()-1).trans(), combinations.row(row++));
+      // skip range, STEC and the first combined ambiguity, i.e. the least accurate linear combination
+      copy(leastSquares(A, l).row(2+1, T.columns()-1).trans(), combinations.row(row++));
     }
 
     // For detecting cycle slips in the least accurate linear combination via the STEC time series,
     // we need to calculate the conversion factor from cycles (of the least accurate linear combination)
     // to STEC.
-    Vector l = Bias.column(0);
+
+    // coefficients of the least accurate linear combination, which represent effects of
+    // one cycle slip in the least accurate linear combination has on each original phase observation.
+    Vector l = T.column(0);
     // design matrix (using only phase observations): columns correspond to range and STEC
     Matrix A(typesPhase.size(), 2, 1.);
     for(UInt idType=0; idType<typesPhase.size(); idType++)
       A(idType, 1) = typesPhase.at(idType).ionosphericFactor(); // STEC
     // one cycle slip in the least accurate linear combination in terms of TEC unit
     cycles2tecu = std::fabs(leastSquares(A, l)(1,0));
+
+    // Inverse the transformation matrix
+    for(UInt idType=0; idType<typesPhase.size(); idType++)
+      T.row(idType) /= wavelengthFactor*typesPhase.at(idType).wavelength();
+    inverse(T);
   }
   catch(std::exception &e)
   {
@@ -1393,12 +1484,18 @@ void GnssReceiver::rangeAndTec(ObservationEquationList &eqnList, UInt idTrans, c
 /***********************************************/
 
 /**
- * @brief Computes the bias/mean of the given data within a specified maximum range.
- * @param data The input data vector.
- * @param maxRange The maximum allowed range for the bias computation.
- * @return The computed bias.
+ * @brief Computes the mean of the given data which is calculated as the mean
+ * of an optimal interval within that given data.
+ * @details The optimal interval within the data is determined where the
+ * difference between the maximum and minimum values is smaller than the
+ * specified maximum range and contains the most data points. The mean
+ * of this interval is returned as the computed bias.
+ * @param[in] data The input data vector.
+ * @param[in] maxRange The specified maximum range for the optimal interval.
+ * @param[out] count The number of data points within the optimal interval.
+ * @return Mean of the optimal interval within the given data.
  */
-static Double computeBias(const Vector &data, Double maxRange)
+static Double computeBias(const Vector &data, Double maxRange, UInt &count)
 {
   try
   {
@@ -1420,9 +1517,9 @@ static Double computeBias(const Vector &data, Double maxRange)
         iEndMax   = iEnd;
       }
     }
-
-    //  mean of this interval
-    return std::accumulate(iStartMax, iEndMax, 0.)/std::distance(iStartMax, iEndMax);
+    count = static_cast<UInt>(std::distance(iStartMax, iEndMax));
+    // Return the mean of this optimal interval
+    return std::accumulate(iStartMax, iEndMax, 0.)/count;
   }
   catch(std::exception &e)
   {
@@ -1446,12 +1543,37 @@ void GnssReceiver::writeTracks(const FileName &fileName, ObservationEquationList
 
         std::vector<GnssType> typesPhase;
         std::vector<UInt>     idEpochs;
+        // Transformation matrix from original phases to linearly combined phases (in cycles)
+        Matrix                T;
         Matrix                combinations;
         Double                cycles2tecu;
         Vector                range, tec;
-        linearCombinations(eqnList, track, extraTypes, typesPhase, idEpochs, combinations, cycles2tecu);
+        linearCombinations(eqnList, track, extraTypes, typesPhase, idEpochs, T, combinations, cycles2tecu);
         rangeAndTec(eqnList, track->transmitter->idTrans(), idEpochs, typesPhase, range, tec);
 
+        std::stringstream ss;
+
+        ss << "writeTracks(): " << name() << " " << track->transmitter->name() << " "
+           << track->idEpochStart%"%6i"s << " " << track->idEpochEnd%"%6i"s << " " << track->countObservations()%"%6i"s;
+        for(GnssType type : track->types)
+          ss << " " << type.str().substr(0, 4);
+
+        std::ostringstream oss;
+        oss << std::showpos << std::fixed << std::setprecision(2) << std::internal << std::setfill('0');
+
+        for(UInt k=0; k<typesPhase.size(); k++)
+        {
+          oss << " LC" << (k+1)%"%1i"s << "=";
+          for(UInt idType=0; idType<typesPhase.size(); idType++)
+            oss << std::setw(6) << T(k,idType) << "*" << typesPhase[idType].str().substr(0, 4);
+        }
+
+        ss << oss.str() << ", extra types:";
+        for(GnssType type : extraTypes)
+          ss << " " << type.str().substr(0, 4);
+        logInfo << ss.str() << Log::endl;
+
+        // Columns: range, STEC, linearly combined phase biases
         Matrix A(idEpochs.size(), 2+combinations.columns());
         // 1st column: TEC in cycles
         axpy(1./cycles2tecu, tec, A.column(1));
@@ -1496,6 +1618,8 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, UInt mi
     std::map<GnssType, UInt> countDeletedTrk;
     // Number of epochs deleted for each transmitter
     std::map<GnssType, UInt> countDeletedEpo;
+    // Count the number of disabled epochs
+    UInt countDisabled = 0;
     // Number of detected slips from all tracks of all transmitters
     UInt countSlips = 0;
     // Number of detected slips from all tracks of each transmitter
@@ -1510,13 +1634,28 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, UInt mi
       {
         countDeletedTrk[tracks.at(idTrack)->transmitter->PRN()]++;
         countDeletedEpo[tracks.at(idTrack)->transmitter->PRN()] += tracks.at(idTrack)->countObservations();
-        deleteTrack(idTrack--);
+        for(UInt idEpoch=tracks.at(idTrack)->idEpochStart; idEpoch<=tracks.at(idTrack)->idEpochEnd; idEpoch++)
+        {
+          if(!observation(tracks.at(idTrack)->transmitter->idTrans(), idEpoch))
+            continue;
+          observations_[idEpoch][tracks.at(idTrack)->transmitter->idTrans()] = nullptr;
+          if(std::all_of(observations_[idEpoch].begin(), observations_[idEpoch].end(), [](auto obs) {return obs == nullptr;}))
+          {
+            countDisabled++;
+            disable(idEpoch, "no valid transmitters left at this epoch");
+          }
+          if(!useable())
+            break;
+        }
+        tracks.erase(tracks.begin()+idTrack);
+        idTrack--;
       }
-      // logInfo << ss.str() << Log::endl;
     }
 
     ss.str("");
-    ss << "cycleSlipsDetection(), " << countSlips << " slips detected, tracks shorter than " << minObsCountPerTrack << " epochs deleted";
+    ss << "cycleSlipsDetection(), " << countSlips << " slips detected, tracks shorter than "
+                                    << minObsCountPerTrack << " epochs deleted, "
+                                    << countDisabled << " epochs disabled";
 
     UInt countSlipsAll = 0;
     for(const auto &x : countSlipsTrans)
@@ -1566,24 +1705,30 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
     std::vector<GnssType> typesPhase;
     // index list of epochs in this track with valid observations
     std::vector<UInt>     idEpochs;
-    // the computed linear combinations of the observations in this track
+    // transformation matrix from original phases to linearly combined phases (in cycles)
+    Matrix                T;
+    // epoch-wise estimates of linearly combined phase biases (excluding the first, i.e. the least accurate one)
     Matrix                combinations;
     // conversion factor from cycles (of the least accurate linear combination) to TEC
     Double                cycles2tecu;
-    linearCombinations(eqnList, track, extraTypes, typesPhase, idEpochs, combinations, cycles2tecu);
-    // marking cycle slips at epochs
+    linearCombinations(eqnList, track, extraTypes, typesPhase, idEpochs, T, combinations, cycles2tecu);
+    // whether a cycle slips has been detected at each epoch
     Vector slips(idEpochs.size());
     // Count the number of slips of this track
     UInt countSlipsTrack = 0;
-    // Loop over each linear combination to detect cycle slips
+    std::stringstream ss;
+    // Loop over each linearly combined phase bias to detect cycle slips
     for(UInt k=0; k<combinations.columns(); k++)
     {
       const Vector smoothed = totalVariationDenoising(combinations.column(k), lambda);
-      const Double bias     = computeBias(smoothed, 0.01);
+      UInt count = 0;
+      const Double bias     = computeBias(smoothed, 0.01, count);
       // cycle slip if the rounded epoch-to-epoch difference of two consecutive unbiased denoised values exceeds 3/4 cycle
       for(UInt i=1; i<idEpochs.size(); i++)
       {
-        const Double diff = std::round(smoothed(i)-bias) - std::round(smoothed(i-1)-bias);
+        const Double delta1 = smoothed(i-1) - bias;
+        const Double delta2 = smoothed(i  ) - bias;
+        const Double diff = std::round(delta2) - std::round(delta1);
         if(std::fabs(diff) > 0.75)
         {
           if(!slips(i))
@@ -1594,12 +1739,21 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
             countSlips++;
             slips(i) = TRUE;
           }
-          logWarning << "cycleSlipsDetection(): " << name() << " " << track->transmitter->PRN().prnStr() << " "
-                     << track->idEpochStart%"%6i"s << " " << track->idEpochEnd%"%6i"s << " "
-                     << idEpochs.size()%"%6i"s << " " << (k+1)%"%1i"s << " "
-                     << countSlipsTrack%"%6i"s << " " << countSlipsTrans[track->transmitter->PRN()]%"%6i"s << " " << countSlips%"%6i"s << " "
-                     << bias%"%19.3f"s << " SLIP "
-                     << idEpochs.at(i)%"%6i"s << " " << diff%"%9.3f"s << Log::endl;
+          ss.str("");
+          ss << "cycleSlipsDetection(): " << name() << " " << track->transmitter->PRN().prnStr() << " "
+             << track->idEpochStart%"%6i"s << " " << track->idEpochEnd%"%6i"s << " " << idEpochs.size()%"%6i"s
+             << " LC" << (k+2)%"%1i"s << "=";
+
+          std::ostringstream oss;
+          oss << std::showpos << std::fixed << std::setprecision(2) << std::internal << std::setfill('0');
+
+          for(UInt idType=0; idType<typesPhase.size(); idType++)
+            oss << std::setw(6) << T(k+1,idType) << "*" << typesPhase[idType].str().substr(0, 4);
+
+          ss << oss.str() << " " << count%"%6i"s << " " << bias%"%19.3f"s << " "
+             << countSlipsTrack%"%6i"s << " " << countSlipsTrans[track->transmitter->PRN()]%"%6i"s << " " << countSlips%"%6i"s << " "
+             << " SLIP " << idEpochs.at(i)%"%6i"s << " " << diff%"%9.3f"s << " (" << delta1%"%9.3f"s << ", " << delta2%"%9.3f"s << ")";
+          logWarning << ss.str() << Log::endl;
         }
       }
     }
@@ -1626,6 +1780,9 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
     const UInt order = 3;
     if(windowSize && (tec.size() >= order+windowSize+1))
     {
+      logStatus << "cycleSlipsDetection(): " << name() << " " << track->transmitter->PRN().prnStr() << " "
+                << track->idEpochStart%"%6i"s << " " << track->idEpochEnd%"%6i"s << " " << idEpochs.size()%"%6i"s
+                << " detected using " << tec.size()%"%6i"s << " epoch-wise STECs, cycles2tecu=" << cycles2tecu%"%7.3f"s << Log::endl;
       // Estimate AR process with Burg
       // Code mostly from books such as TimeSeriesAnalysis by James Hamilton,
       // Introduction to TimeSeries and Forecasting by brockwell and Davis,
@@ -1728,6 +1885,8 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
       // In case a jump in forward or backward is detected, it will add +1 on that with the respective index.
       // Jump is concluded to be a real jump incase forward and backward detect a jump and the result is 3
       std::vector<UInt> slipsDetect(eForward.rows() + order + 1, 0);
+      std::vector<Double> biasForw(eForward.rows() + order + 1, 0.);
+      std::vector<Double> biasBack(eForward.rows() + order + 1, 0.);
       for(UInt i=0; i<eForward.size(); i++)
       {
         MatrixSlice currentWindowForward  = eForward.row (std::min(std::max(i, windowSize/2)-windowSize/2, eForward.rows()-windowSize), windowSize);
@@ -1742,6 +1901,7 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
         const UInt   idxBack = i;
 
         // 2 different ifs required since the forward idx is not the same as the backwards idx
+        biasForw.at(idxForw) = eForward(i)-medForw;
         if((std::abs(eForward(i)-medForw) > 0.9) && (std::abs(eForward(i)-medForw) > MADForw))
         {
           // In case we are in the last window size, only use forward prediction error for slip detection.
@@ -1753,6 +1913,7 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
             slipsDetect.at(idxForw) += 2;
         }
         // Since this goes backwards add +1 to the idxBack to be consistent with the jump idx from forward
+        biasBack.at(idxBack+1) = eBackward(i)-medBack;
         if((std::abs(eBackward(i)-medBack) > 0.9) && (std::abs(eBackward(i)-medBack) > MADBack))
         {
           // In case we are in the first window size, only use backward prediction error for slip detection
@@ -1779,11 +1940,11 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
         countSlipsTrans[track->transmitter->PRN()]++;
         countSlips++;
         logInfo << "cycleSlipsDetection(): " << name() << " " << track->transmitter->PRN().prnStr() << " "
-                << track->idEpochStart%"%6i"s << " " << track->idEpochEnd%"%6i"s << " "
-                << idEpochs.size()%"%6i"s << " " << 0%"%1i"s << " "
+                << track->idEpochStart%"%6i"s << " " << track->idEpochEnd%"%6i"s << " "<< idEpochs.size()%"%6i"s
+                << " STEC" << i%"%6i"s << " "
                 << countSlipsTrack%"%6i"s << " " << countSlipsTrans[track->transmitter->PRN()]%"%6i"s << " " << countSlips%"%6i"s << " "
-                << "STEC" << " SLIP "
-                << idEpochs.at(idEpochslips.at(i))%"%6i"s << " " << i%"%6i"s << Log::endl;
+                << " SLIP "<< idEpochs.at(idEpochslips.at(i))%"%6i"s << " "
+                << biasForw.at(idEpochslips.at(i))%"%9.3f"s << " " << biasBack.at(idEpochslips.at(i))%"%9.3f"s << Log::endl;
       }
     }
 
@@ -1809,6 +1970,10 @@ void GnssReceiver::cycleSlipsDetection(ObservationEquationList &eqnList, GnssTra
             jump += wavelength * std::round((l(i)-l(i-1))/wavelength);
             eqnList(idTrans, idEpochs.at(i))->l(GnssType::index(eqnList(idTrans, idEpochs.at(i))->types, track->types.at(idType))) -= jump;
             observation(idTrans, idEpochs.at(i))->at(track->types.at(idType)).observation -= jump;
+            logInfo << "cycleSlipsDetection(): " << name() << " " << track->transmitter->PRN().prnStr() << " "
+                    << track->idEpochStart%"%6i"s << " " << track->idEpochEnd%"%6i"s << " "<< idEpochs.size()%"%6i"s
+                    << " REPAIR " << type.str().substr(0, 4) << " by " << (jump/wavelength)%"%9.1f"s << " cycles at "
+                    << idEpochs.at(i)%"%6i"s << Log::endl;
           }
         }
     }
@@ -1868,7 +2033,9 @@ void GnssReceiver::cycleSlipsRepairAtSameFrequency(ObservationEquationList &eqnL
           Vector v0s(values.size());
           for(UInt i=0; i<values.size(); i++)
             v0s(i) = values.at(i)-std::round(values.at(i));
-          const Double v0 = computeBias(v0s, 0.05);
+          UInt count = 0;
+          // mean of the fractional parts
+          const Double v0 = computeBias(v0s, 0.05, count);
 
           // align the observation of `idType` with that of `idType1`
           for(UInt i=0; i<values.size(); i++)
@@ -1877,6 +2044,10 @@ void GnssReceiver::cycleSlipsRepairAtSameFrequency(ObservationEquationList &eqnL
             GnssObservationEquation &eqn = *eqnList(idxTrans.at(i), idxEpoch.at(i));
             eqn.l(GnssType::index(eqn.types, types.at(idType))) -= v;
             observation(idxTrans.at(i), idxEpoch.at(i))->at(types.at(idType)).observation -= v;
+
+            logInfo << "cycleSlipsRepairAtSameFrequency(): " << name() << " " << eqn.transmitter->PRN().prnStr() << " "
+                    << eqn.idEpoch%"%6i"s << " " << types.at(idType).str().substr(0, 4) << " - " << (v/wavelength)%"%9.1f"s << " "
+                    << types.at(idType1).str().substr(0, 4) << " " << count%"%6i"s << " " << v0%"%9.2f"s << std::endl;
           }
         }
   }
@@ -2011,6 +2182,10 @@ void GnssReceiver::trackOutlierDetection(const ObservationEquationList &eqnList,
       // --------------------------
       // estimates of original signal biases transformed from linearly combined bias estimates
       Vector b = Bias * x;
+      std::ostringstream oss;
+      for(UInt idType=0; idType<types.size(); idType++)
+        oss << types.at(idType).str().substr(0,4) << " " << b(idType)%"%15.4f"s << " ";
+
       for(UInt idType=0; idType<types.size(); idType++)
         if(types.at(idType) == GnssType::PHASE)
         {
@@ -2021,6 +2196,11 @@ void GnssReceiver::trackOutlierDetection(const ObservationEquationList &eqnList,
             eqnList(idTrans, listEpoch.at(i))->l(GnssType::index(eqnList(idTrans, listEpoch.at(i))->types, types.at(idType))) -= b(idType);
             observation(idTrans, listEpoch.at(i))->at(types.at(idType)).observation -= b(idType);
           }
+          logInfo << "trackOutlierDetection(): " << name() << " " << track->transmitter->PRN().prnStr() << " "
+                  << idEpochStart%"%6i"s << " " << idEpochEnd%"%6i"s << " " << track->countObservations()%"%6i"s
+                  << " " << oss.str()
+                  << " REDUCE " << types.at(idType).str().substr(0,4) << " by " << (b(idType)/lambda)%"%15.1f"s
+                  << " cycles" << Log::endl;
         }
     }
   }

@@ -180,7 +180,11 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
     for(auto recv : gnss->receivers)
       if(recv->isMyRank())
       {
+        UInt countTrkOld = recv->tracks.size();
         recv->deleteEmptyTracks();
+        UInt countTrkNew = recv->tracks.size();
+        logWarningOnce << recv->name() << ": " << (countTrkOld-countTrkNew)%"%6i"s << " empty tracks deleted ("
+                       << countTrkOld%"%6i"s << " -> " << countTrkNew%"%6i"s << ")" << Log::endl;
         for(auto &track : recv->tracks)
           if(!track->ambiguity)
           {
@@ -488,15 +492,33 @@ void GnssParametrizationAmbiguities::initParameter(GnssNormalEquationInfo &norma
       for(UInt i=0; i<idTypeTrans.size(); i++)
         if(isTrans(i))
           paraTrans.at(idTypeTrans.at(i).first)->types.push_back(idTypeTrans.at(i).second);
+        else
+        {
+          std::ostringstream oss;
+          oss << " " << gnss->transmitters.at(idTypeTrans.at(i).first)->name()
+              << " " << idTypeTrans.at(i).second.str();
+          logWarningOnce << "Non-estimable transmitter phase bias:" << oss.str() << Log::endl;
+        }
 
       // store estimable ambiguities
       for(auto &info : ambiguityInfos)
-        if((info.idxAmbi != NULLINDEX) && isAmbi(info.idxAmbi))
-          info.typesNew.push_back(info.typesFreqSys.front() & ~GnssType::ATTRIBUTE);
-    } // for(typeFreqSys)
+        if(info.idxAmbi != NULLINDEX)
+          if(isAmbi(info.idxAmbi))
+            info.typesNew.push_back(info.typesFreqSys.front() & ~GnssType::ATTRIBUTE);
+          else
+          {
+            std::ostringstream oss;
+            oss << " " << typeFreqSys.str()
+                << " " << gnss->receivers.at(info.idRecv)->name()
+                << " " << gnss->transmitters.at(info.idTrans)->name();
+            for(GnssType type :  info.typesFreqSys)
+              oss << " " << type.str();
+            oss << " " << info.idEpochStart%"%7i"s << " " << info.idEpochEnd%"%7i"s;
+            logWarningOnce << " Non-estimable ambiguity:" << oss.str() << Log::endl;
+          }
+    }
 
-    // parameters names of float biases at transmitters
-    // ------------------------------------------------
+    // Add parameters names of phase signal biases at transmitters
     UInt countParaTrans = 0;
     for(auto para : paraTrans)
       if(para && para->types.size())

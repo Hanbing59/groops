@@ -210,7 +210,7 @@ void RinexObservation2GnssReceiver::run(Config &config, Parallel::CommunicatorPt
         if(row.size() >= 2)
           specialTypes[row.at(0)] = row.at(1);
         else
-          logWarning<<"invalid special type mapping for "<<row.at(0)<<Log::endl;
+          logWarning<<"invalid special type mapping for "<<row.at(0)<<" in "<<fileNameSpecialObservationTypes<<Log::endl;
       }
     }
 
@@ -253,7 +253,7 @@ void RinexObservation2GnssReceiver::run(Config &config, Parallel::CommunicatorPt
           if(rinexVersion<2)
             throw(Exception("Can only read RINEX files starting from RINEX version 2.0"));
           if(line.at(20)!='O')
-            throw(Exception("File must contain observation data"));
+            throw(Exception("Not an observation RINEX file as indicated by the label <RINEX VERSION / TYPE>"));
 
           // clean up data from previous file
           system2ObsTypes.clear();
@@ -271,7 +271,7 @@ void RinexObservation2GnssReceiver::run(Config &config, Parallel::CommunicatorPt
       }
       catch(std::exception &e)
       {
-        logWarning<<e.what()<<"in <"<<fileName<<">; continue..."<<Log::endl;
+        logWarning<<e.what()<<" in <"<<fileName<<">; continue..."<<Log::endl;
       }
     }
 
@@ -467,7 +467,7 @@ void RinexObservation2GnssReceiver::readHeader(InFile &file, UInt lineCount)
         Double sec = String::toDouble(line.substr(30, 13));
         timeOfFirstObs = date2time(year, month, day, hour, min, sec);
         if((line.substr(48,3)!="   ")&&(line.substr(48,3)!="GPS"))
-          logWarning<<"not GPS time"<<Log::endl;
+          logWarning<<"NOT GPS time!!!"<<Log::endl;
       }
       // ====================================
       else if(testLabel(label, "TIME OF LAST OBS"))
@@ -593,6 +593,7 @@ void RinexObservation2GnssReceiver::readObservationData(InFile &file)
       // events?
       if((epochFlag>=2)&&(epochFlag!=6))
       {
+        logWarning<<" epoch event: "<<line<<Log::endl;
         readHeader(file, satCount);
         continue;
       }

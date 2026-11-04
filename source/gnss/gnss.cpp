@@ -214,8 +214,28 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
     // Number of epoch-wisely estimated parameters for each receiver
     std::vector<UInt> recvCountEpoch(receivers.size(), 0);
     parametrization->requirements(normalEquationInfo, transCount, transCountEpoch, recvCount, recvCountEpoch);
-    UInt disabledEpochsTrans = 0;
-    UInt disabledEpochsRecv = 0;
+    std::stringstream ss;
+    ss << "Number of parameters for each transmitter and receiver:";
+    for(UInt idTrans = 0; idTrans < transmitters.size(); idTrans++)
+    {
+      if(transCount.at(idTrans) == 0 && transCountEpoch.at(idTrans) == 0)
+        continue;
+      ss << std::endl << std::setw(10) << std::left << transmitters.at(idTrans)->name() << ": "
+         << transCount.at(idTrans)%"%6i"s << " " << transCountEpoch.at(idTrans)%"%6i"s;
+    }
+    for(UInt idRecv = 0; idRecv < receivers.size(); idRecv++)
+    {
+      if(recvCount.at(idRecv) == 0 && recvCountEpoch.at(idRecv) == 0)
+        continue;
+      ss << std::endl << std::setw(10) << std::left << receivers.at(idRecv)->name() << ": "
+         << recvCount.at(idRecv)%"%6i"s << " " << recvCountEpoch.at(idRecv)%"%6i"s;
+    }
+    logStatus << ss.str() << Log::endl;
+
+    // count the number of disabled epochs for each transmitter
+    Vector disabledEpochsTran(transmitters.size());
+    // count the number of disabled epochs for each receiver
+    Vector disabledEpochsRecv(receivers.size());
     for(;;)
     {
       UInt mustSync = 0;
@@ -238,7 +258,7 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
             if(trans->useable(idEpoch) && (countEpoch(idEpoch) < transCountEpoch.at(trans->idTrans())))
             {
               // logWarningOnce<<trans->name()<<" disabled epoch "<<times.at(idEpoch).dateTimeStr()<<Log::endl;
-              disabledEpochsTrans++;
+              disabledEpochsTran(trans->idTrans())++;
               trans->disable(idEpoch, "failed parametrization requirements");
               mustSync = TRUE;
               for(const auto &recv : receivers)
@@ -279,7 +299,7 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
               if(count < recvCountEpoch.at(recv->idRecv()))
               {
                 // logWarning<<recv->name()<<" disabled epoch "<<times.at(idEpoch).dateTimeStr()<<Log::endl;
-                disabledEpochsRecv++;
+                disabledEpochsRecv(recv->idRecv())++;
                 recv->disable(idEpoch, "failed parametrization requirements");
                 mustSync = TRUE;
               }
@@ -303,13 +323,20 @@ void Gnss::initParameter(GnssNormalEquationInfo &normalEquationInfo)
 
       // synchronize transceivers
       synchronizeTransceivers(normalEquationInfo.comm);
-      Parallel::reduceSum(disabledEpochsRecv, 0, normalEquationInfo.comm);
-      if(!Parallel::isMaster(normalEquationInfo.comm))
-        disabledEpochsRecv = 0;
-    } // for(;;)
+    }
+    Parallel::reduceSum(disabledEpochsRecv, 0, normalEquationInfo.comm);
 
-    if(disabledEpochsTrans) logWarningOnce<<disabledEpochsTrans<<" disabled transmitter epochs"<<Log::endl;
-    if(disabledEpochsRecv)  logWarningOnce<<disabledEpochsRecv <<" disabled receiver epochs"<<Log::endl;
+    ss.str("");
+    ss << "Number of disabled epochs for each transmitter and receiver:";
+    for(UInt idTran=0; idTran<transmitters.size(); idTran++)
+      if(disabledEpochsTran(idTran))
+        ss << std::endl << std::setw(10) << std::left << transmitters.at(idTran)->name() << ": "
+                                                      << disabledEpochsTran(idTran)%"%8i"s;
+    for(UInt idRecv=0; idRecv<receivers.size(); idRecv++)
+      if(disabledEpochsRecv(idRecv))
+        ss << std::endl << std::setw(10) << std::left << receivers.at(idRecv)->name() << ": "
+                                                      << disabledEpochsRecv(idRecv)%"%8i"s;
+    logWarningOnce << ss.str() <<Log::endl;
 
     for(auto recv : receivers)
       if(!recv->useable())

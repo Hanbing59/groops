@@ -308,7 +308,8 @@ public:
    * @param[out] cycles2tecu The conversion factor from linear combination phase cycles to TECU.
    */
   void linearCombinations(ObservationEquationList &eqnList, GnssTrackPtr track, const std::vector<GnssType> &extraTypes,
-                          std::vector<GnssType> &typesPhase, std::vector<UInt> &idEpochs, Matrix &combinations, Double &cycles2tecu) const;
+                          std::vector<GnssType> &typesPhase, std::vector<UInt> &idEpochs, Matrix &T,
+                          Matrix &combinations, Double &cycles2tecu) const;
 
   /**
    * @brief Estimates epoch-wise ranges and STECs from phase observations.
