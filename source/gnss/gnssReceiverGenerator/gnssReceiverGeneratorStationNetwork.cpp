@@ -182,7 +182,10 @@ void GnssReceiverGeneratorStationNetwork::init(std::vector<GnssType> simulationT
 
     // read observations at single nodes
     // ---------------------------------
-    logStatus<<"read observations"<<Log::endl;
+    if(isSimulation)
+      logStatus<<"simulate zero observations"<<Log::endl;
+    else
+      logStatus<<"read observations"<<Log::endl;
     // index of the valid receiver alternatives of each station
     Vector receiverAlternative(receiversWithAlternatives.size());
     Log::Timer timer(receiversWithAlternatives.size());
