@@ -39,7 +39,7 @@ public:
 
   /**
    * @brief Creates a @a Config instance from an XML file.
-   * The first @filesNames contain the file to be read, the others the parent files from inputfileVariables.
+   * The first @a filesNames contain the file to be read, the others the parent files from inputfileVariables.
    * Elements from @a Config can be read with @a readConfig.
    */
   Config(const std::list<FileName> &fileNames, const std::map<std::string, std::string> &commandlineGlobals = std::map<std::string, std::string>());
@@ -58,8 +58,8 @@ public:
    * @param parse
    * @param text
    */
-  Bool getConfigText(const std::string &name, const std::string &type, Config::Appearance mustSet,
-                     const std::string &defaultValue, const std::string &annotation, Bool parse, std::string &text);
+  Bool getConfigText(const std::string &name, const std::string &type, Config::Appearance mustSet, const std::string &defaultValue,
+                     const std::string &annotation, Bool parse, std::string &text, const std::vector<std::string> &variables);
 
   /**
    * @brief Gives the parsed content of the node with @a name.
@@ -70,8 +70,8 @@ public:
    * @param annotation Description of this variable.
    * @param v
    */
-  Bool getConfigValue(const std::string &name, const std::string &type, Config::Appearance mustSet,
-                      const std::string &defaultValue, const std::string &annotation, Double &v);
+  Bool getConfigValue(const std::string &name, const std::string &type, Config::Appearance mustSet, const std::string &defaultValue,
+                      const std::string &annotation, Double &v, const std::vector<std::string> &variables);
 
   /**
    * @brief Removes the node with @a name from @a config and stores it in @a conf.
@@ -115,10 +115,11 @@ public:
 
   /**
    * @brief Writes configuration options to an XSD Schema file.
-   * Every program and class will be called.
+   * Every program and class will be called. A call to @a readConfig does
+   * not read any variables but identifies the configuration options.
    * These options will be saved in an XSD Schema file.
    */
-  static void writeSchema(const std::string &fileName);
+  static void writeSchema(const std::string &fileName, const std::string &gitHash);
 
   /**
    * @brief Registers an element in an XSD Schema.
@@ -129,7 +130,8 @@ public:
    * @param defaultValue
    * @param annotation Description of this variable.
    */
-  void xselement(const std::string &name, const std::string &type, Config::Appearance mustSet, Config::AppearanceCount count, const std::string &defaultValue, const std::string &annotation);
+  void xselement(const std::string &name, const std::string &type, Config::Appearance mustSet, Config::AppearanceCount count,
+                 const std::string &defaultValue, const std::string &annotation, const std::vector<std::string> &variables={});
 
   /** @brief XML node with elements for documentationTable. */
   XmlNodePtr table();
@@ -176,7 +178,8 @@ protected:
   // schema mode
   XmlNodePtr   createSchemaNode(const std::string &name);
   void         xssimpleType(const std::string &name, const std::string &baseType);
-  void         xscomplexElement(const std::string &name, Config::ComplexType type, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation);
+  void         xscomplexElement(const std::string &name, Config::ComplexType type, Config::Appearance mustSet, const std::string &defaultValue,
+                                const std::string &annotation, const std::vector<std::string> &variables);
   void         addAppInfo(const std::string &text);
 public:
   /**
@@ -189,9 +192,9 @@ public:
   friend void renameDeprecatedConfig(Config &config, const std::string &oldName, const std::string &newName, const Time &time);
   friend void renameDeprecatedChoice(Config &config, std::string &type, const std::string &oldName, const std::string &newName, const Time &time);
   friend Bool hasName(Config &config, const std::string &name, Config::Appearance mustSet);
-  friend Bool readConfigSequence(Config &config, const std::string &name, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation);
+  friend Bool readConfigSequence(Config &config, const std::string &name, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation, const std::vector<std::string> &variables);
   friend void endSequence(Config &config);
-  friend Bool readConfigChoice(Config &config, const std::string &name, std::string &choice, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation);
+  friend Bool readConfigChoice(Config &config, const std::string &name, std::string &choice, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation, const std::vector<std::string> &variables);
   friend Bool readConfigChoiceElement(Config &config, const std::string &name, const std::string &choice, const std::string &annotation);
   friend void endChoice(Config &config);
 };
@@ -263,7 +266,7 @@ void renameDeprecatedChoice(Config &config, std::string &type, const std::string
  * If @a mustSet is MUSTSET and @a name is not found, an exception is thrown.
  * @ingroup configGroup
  */
-Bool readConfigSequence(Config &config, const std::string &name, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation);
+Bool readConfigSequence(Config &config, const std::string &name, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation, const std::vector<std::string> &variables={});
 
 /**
  * @brief Ends a group of readConfig elements.
@@ -285,7 +288,7 @@ void endSequence(Config &config);
  * If @a mustSet is MUSTSET and @a name is not found, an exception is thrown.
  * @ingroup configGroup
  */
-Bool readConfigChoice(Config &config, const std::string &name, std::string &choice, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation);
+Bool readConfigChoice(Config &config, const std::string &name, std::string &choice, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation="", const std::vector<std::string> &variables={});
 
 /**
  * @brief Checks the selected choice.
@@ -322,9 +325,15 @@ void endChoice(Config &config);
  * - @a mustSet = Config::MUSTSET, an exception will be thrown.
  * - @a mustSet = Config::OPTIONAL, @a var will be left untouched and @a defaultValue is not used (@a defaultValue might be set as a hint for groopsGui).
  * - @a mustSet = Config::DEFAULT, @a var will be set to @a defaultValue (or in case an empty class is created).
+ * - @a variables: list of used variables, that are set in the code (hint for groopsGui). Extra names: "_dataVars", "_gridVars", "_specialVars".
+ *                 "_specialVars" are defined as config element "variable..." with @a variables "_defineSpecialVar".
+ *                 Other variables can be defined with @a variables "_defineLoopVar" or "_defineVar". The latter one is valid as local variable for all following element ins scope.
  * @ingroup configGroup
  */
-template<typename T> Bool readConfig(Config &config, const std::string &name, T &var, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation);
+template<typename T> Bool readConfig(Config &config, const std::string &name, T &var, Config::Appearance mustSet, const std::string &defaultValue,
+                                     const std::string &annotation, const std::vector<std::string> &variables);
+template<typename T> Bool readConfig(Config &config, const std::string &name, T &var, Config::Appearance mustSet, const std::string &defaultValue,
+                                     const std::string &annotation);
 
 /**
  * @brief Removes the configuration of the variable @a name from @a config and stores it in @a configNew.
@@ -378,7 +387,34 @@ template<typename T> inline void Config::read(T &var, VariableList &variableList
 
 /***********************************************/
 
-template<typename T> inline Bool readConfig(Config &config, const std::string &name, std::vector<T> &var, Config::Appearance mustSet, const std::string &defaultValue, const std::string &annotation)
+template<typename T> inline Bool readConfig(Config &config, const std::string &name, std::vector<T> &var, Config::Appearance mustSet, const std::string &defaultValue,
+                                            const std::string &annotation, const std::vector<std::string> &variables)
+{
+  if(isCreateSchema(config))
+  {
+    if(mustSet == Config::DEFAULT)
+      throw(Exception("In readConfig("+config.currentNodeName()+"."+name+"): Config::DEFAULT is not allowed for std::vector. Please change to Config::OPTIONAL"));
+    T tmp;
+    readConfig(config, name, tmp, mustSet, defaultValue, annotation, variables);
+    config.setNodeUnbounded();
+    return FALSE;
+  }
+
+  if(hasName(config, name, mustSet))
+    do
+    {
+      var.resize(var.size()+1);
+      readConfig(config, name, var.back(), mustSet, defaultValue, annotation, variables);
+    }
+    while(hasName(config, name, Config::OPTIONAL));
+
+  return (var.size()!=0);
+}
+
+/***********************************************/
+
+template<typename T> inline Bool readConfig(Config &config, const std::string &name, std::vector<T> &var, Config::Appearance mustSet,
+                                            const std::string &defaultValue, const std::string &annotation)
 {
   if(isCreateSchema(config))
   {
@@ -399,6 +435,14 @@ template<typename T> inline Bool readConfig(Config &config, const std::string &n
     while(hasName(config, name, Config::OPTIONAL));
 
   return (var.size()!=0);
+}
+
+/***********************************************/
+
+template<typename T> inline Bool readConfig(Config &config, const std::string &name, T &var, Config::Appearance mustSet,
+                                            const std::string &defaultValue, const std::string &annotation)
+{
+  return readConfig(config, name, var, mustSet, defaultValue, annotation, {});
 }
 
 /***********************************************/

@@ -23,6 +23,9 @@ Concerning the satellite surfaces an external file must be imported which must c
 (reflexion, diffusion and absorption) properties in the visible and IR part. Examplarily, a description of
 the macro model for GRACE can be found under:
 \url{https://podaac-tools.jpl.nasa.gov/drive/files/allData/grace/docs/ProdSpecDoc_v4.6.pdf}
+The standard \reference{dataVariables}{general.parser:dataVariables}
+are available to select the data columns of \configFile{surfaces:inputfile}{matrix}.
+
 Additionally, it is possible to add further information like antennaThrust, solar panel, temporal mass changes and
 massInstrument using the modules option. For the \config{inputfileInstrument} of the massInstrument module,
 refer to the output file of \program{GraceL1b2Mass}.
@@ -155,18 +158,18 @@ template<> Bool readConfig(Config &config, const std::string &name, std::vector<
     ExpressionVariablePtr specificHeatCapacityExpr;
 
     readConfig(config, "inputfile",            fileNameIn,               Config::MUSTSET, "",       "each line must contain one surface element");
-    readConfig(config, "type",                 typeExpr,                 Config::MUSTSET, "0",      "0: plate, 1: sphere, 2: cylinder");
-    readConfig(config, "area",                 areaExpr,                 Config::MUSTSET, "data0",  "Surface area [m^2]");
-    readConfig(config, "normalX",              normalXExpr,              Config::MUSTSET, "data1",  "X component of the surface normal");
-    readConfig(config, "normalY",              normalYExpr,              Config::MUSTSET, "data2",  "Y component of the surface normal");
-    readConfig(config, "normalZ",              normalZExpr,              Config::MUSTSET, "data3",  "Z component of the surface normal");
-    readConfig(config, "reflectionVisible",    reflexionVisibleExpr,     Config::MUSTSET, "data4",  "Visible reflection coefficient");
-    readConfig(config, "diffusionVisible",     diffusionVisibleExpr,     Config::MUSTSET, "data5",  "Visible diffusion coefficient");
-    readConfig(config, "absorptionVisible",    absorptionVisibleExpr,    Config::MUSTSET, "data6",  "Visible absorption coefficient");
-    readConfig(config, "reflectionInfrared",   reflexionInfraredExpr,    Config::MUSTSET, "data7",  "Infrared reflection coefficient");
-    readConfig(config, "diffusionInfrared",    diffusionInfraredExpr,    Config::MUSTSET, "data8",  "Infrared diffusion coefficient");
-    readConfig(config, "absorptionInfrared",   absorptionInfraredExpr,   Config::MUSTSET, "data9",  "Infrared absorption coefficient");
-    readConfig(config, "specificHeatCapacity", specificHeatCapacityExpr, Config::MUSTSET, "data10", "0: no thermal radiation, -1: direct reemission [Ws/K/m^2]");
+    readConfig(config, "type",                 typeExpr,                 Config::MUSTSET, "0",      "0: plate, 1: sphere, 2: cylinder (variables: data...)", {"_dataVars"});
+    readConfig(config, "area",                 areaExpr,                 Config::MUSTSET, "data0",  "Surface area [m^2] (variables: data...)", {"_dataVars"});
+    readConfig(config, "normalX",              normalXExpr,              Config::MUSTSET, "data1",  "X component of the surface normal (variables: data...)", {"_dataVars"});
+    readConfig(config, "normalY",              normalYExpr,              Config::MUSTSET, "data2",  "Y component of the surface normal (variables: data...)", {"_dataVars"});
+    readConfig(config, "normalZ",              normalZExpr,              Config::MUSTSET, "data3",  "Z component of the surface normal (variables: data...)", {"_dataVars"});
+    readConfig(config, "reflectionVisible",    reflexionVisibleExpr,     Config::MUSTSET, "data4",  "Visible reflection coefficient (variables: data...)", {"_dataVars"});
+    readConfig(config, "diffusionVisible",     diffusionVisibleExpr,     Config::MUSTSET, "data5",  "Visible diffusion coefficient (variables: data...)", {"_dataVars"});
+    readConfig(config, "absorptionVisible",    absorptionVisibleExpr,    Config::MUSTSET, "data6",  "Visible absorption coefficient (variables: data...)", {"_dataVars"});
+    readConfig(config, "reflectionInfrared",   reflexionInfraredExpr,    Config::MUSTSET, "data7",  "Infrared reflection coefficient (variables: data...)", {"_dataVars"});
+    readConfig(config, "diffusionInfrared",    diffusionInfraredExpr,    Config::MUSTSET, "data8",  "Infrared diffusion coefficient (variables: data...)", {"_dataVars"});
+    readConfig(config, "absorptionInfrared",   absorptionInfraredExpr,   Config::MUSTSET, "data9",  "Infrared absorption coefficient (variables: data...)", {"_dataVars"});
+    readConfig(config, "specificHeatCapacity", specificHeatCapacityExpr, Config::MUSTSET, "data10", "0: no thermal radiation, -1: direct reemission [Ws/K/m^2] (variables: data...)", {"_dataVars"});
     endSequence(config);
     if(isCreateSchema(config))
       return TRUE;

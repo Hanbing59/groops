@@ -115,6 +115,7 @@ public:
   friend Rotary3d rotaryY(Angle angle);
   friend Rotary3d rotaryZ(Angle angle);
   friend Rotary3d inverse(const Rotary3d &b);
+  /** Deprecated */
   friend Rotary3d localNorthEastDown(const Vector3d &point);
 };
 
@@ -149,22 +150,6 @@ Rotary3d rotaryZ(Angle angle);
 
 /** @brief Returns the inverse rotation of a given rotation by transposing the rotation matrix. */
 Rotary3d inverse(const Rotary3d &b);
-
-/**
- * @brief Returns a rotation matrix from the local right-handed NED system
- * at a given point to the global system.
- * @note The @a down direction of the local NED system is defined to be along the geocentric radius vector.
- */
-//[[deprecated]]
-Rotary3d localNorthEastDown(const Vector3d &point);
-
-/**
- * @brief Returns a rotation matrix from the local right-handed NED system
- * at a given point to the global system.
- * @note The @a down direction of the local NED system is defined to be the ellipsoidal normal vector.
- */
-//[[deprecated]]
-Rotary3d localNorthEastDown(const Vector3d &point, const Ellipsoid &ellipsoid);
 
 /// @}
 

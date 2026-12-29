@@ -17,7 +17,7 @@
 Gravity Recovery Object Oriented Programming System (GROOPS)
 Usage: groops [--log <logfile.txt>] [--settings <groopsDefaults.xml>] [--silent] [--global name=value] <configfile.xml>
        groops --write-settings <groopsDefaults.xml>
-       groops --xsd <schemafile.xsd>
+       groops --xsd <groops.xsd> [--gitHash <git hash>]
        groops --doc <documentation/>
 
 -h, --help           this text
@@ -89,7 +89,7 @@ static void groopsHelp(const std::string &progName, Parallel::CommunicatorPtr co
     std::cout<<"Gravity Recovery Object Oriented Programming System (GROOPS)"<<std::endl;
     std::cout<<"Usage: "<<progName<<" [--log <logfile.txt>] [--settings <groopsDefaults.xml>] [--silent] [--global name=value] <configfile.xml>"<<std::endl;
     std::cout<<"       "<<progName<<" --write-settings <groopsDefaults.xml>"<<std::endl;
-    std::cout<<"       "<<progName<<" --xsd <schemafile.xsd>"<<std::endl;
+    std::cout<<"       "<<progName<<" --xsd <groops.xsd> [--gitHash <git hash>]"<<std::endl;
     std::cout<<"       "<<progName<<" --doc <documentation/>"<<std::endl;
     std::cout<<std::endl;
     std::cout<<" -h, --help           this text"<<std::endl;
@@ -129,6 +129,7 @@ int main(int argc, char *argv[])
       FileName writeSettingsFileName;
       Bool     silent   = FALSE;
       Bool     workDone = FALSE;
+      std::string gitHash;
       std::map<std::string, std::string> commandlineGlobals;
       std::vector<FileName> configFileNames;
 
@@ -148,6 +149,7 @@ int main(int argc, char *argv[])
         const std::string opt(argv[i]);
         if     ((opt == "-l") || (opt == "--log"))            {logFileName           = FileName(optArg());}
         else if((opt == "-x") || (opt == "--xsd"))            {schemaFileName        = FileName(optArg());}
+        else if(                 (opt == "--gitHash"))        {gitHash               = std::string(optArg());}
         else if((opt == "-d") || (opt == "--doc"))            {docFileName           = FileName(optArg());}
         else if((opt == "-c") || (opt == "--settings"))       {settingsFileName      = FileName(optArg());}
         else if((opt == "-C") || (opt == "--write-settings")) {writeSettingsFileName = FileName(optArg());}
@@ -215,7 +217,7 @@ int main(int argc, char *argv[])
         workDone = TRUE;
         logStatus<<"writing xsd schema file: <"<<schemaFileName<<">"<<Log::endl;
         if(Parallel::isMaster(comm))
-          Config::writeSchema(schemaFileName);
+          Config::writeSchema(schemaFileName, gitHash);
       }
 
       // generate documentation
