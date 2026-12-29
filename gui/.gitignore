@@ -1,6 +1,8 @@
 # dynamic content
 # ---------------
 /build
+/build-debug
+/build-release
 groopsGui.pro.user*
 Makefile
 .qmake.stash

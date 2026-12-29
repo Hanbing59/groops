@@ -2,10 +2,10 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug groops (with build)",
+            "name": "groops: Debug (build)",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/source/build/groops",
+            "program": "${workspaceFolder}/source/build-debug/groops",
             "args": [
                 "${input:groopsConfigFile}"
             ],
@@ -43,13 +43,13 @@
                     "ignoreFailures": true
                 }
             ],
-            "preLaunchTask": "cmake-build-groops-debug"
+            "preLaunchTask": "groops-build-debug"
         },
         {
-            "name": "Debug groops (fast, no build)",
+            "name": "groops: Debug (no build)",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/source/build/groops",
+            "program": "${workspaceFolder}/source/build-debug/groops",
             "args": [
                 "${input:groopsConfigFile}"
             ],
@@ -89,52 +89,61 @@
             ]
         },
         {
-            "name": "Run groops (with build)",
+            "name": "groops: Run (build)",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/source/build/groops",
+            "program": "${workspaceFolder}/source/build-debug/groops",
             "args": [
                 "${input:groopsConfigFile}"
             ],
-            "stopAtEntry": false,
             "cwd": "${input:groopsRunDir}",
-            "environment": [],
             "externalConsole": false,
-            "MIMode": "gdb",
-            "miDebuggerPath": "/usr/bin/gdb",
             "noDebug": true,
-            "preLaunchTask": "cmake-build-groops-debug"
+            "preLaunchTask": "groops-build-debug"
         },
         {
-            "name": "Run groops (fast, no build)",
+            "name": "groops: Run (no build)",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/source/build/groops",
+            "program": "${workspaceFolder}/source/build-debug/groops",
             "args": [
                 "${input:groopsConfigFile}"
             ],
-            "stopAtEntry": false,
             "cwd": "${input:groopsRunDir}",
-            "environment": [],
             "externalConsole": false,
-            "MIMode": "gdb",
-            "miDebuggerPath": "/usr/bin/gdb",
             "noDebug": true
         },
         {
-            "name": "Build groops only",
+            "name": "groops: Build Debug",
             "type": "cppdbg",
             "request": "launch",
             "program": "/bin/true",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}",
-            "environment": [],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "miDebuggerPath": "/usr/bin/gdb",
             "noDebug": true,
-            "preLaunchTask": "cmake-build-groops-debug"
+            "preLaunchTask": "groops-build-debug"
+        },
+        {
+            "name": "groops: Build Release",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "/bin/true",
+            "noDebug": true,
+            "preLaunchTask": "groops-build-release"
+        },
+        {
+            "name": "groopsGui: Build Debug",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "/bin/true",
+            "noDebug": true,
+            "preLaunchTask": "groopsGui-build-debug"
+        },
+        {
+            "name": "groopsGui: Build Release",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "/bin/true",
+            "noDebug": true,
+            "preLaunchTask": "groopsGui-build-release"
         }
     ],
     "inputs": [

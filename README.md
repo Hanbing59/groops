@@ -16,6 +16,7 @@ For intuitive setup of complex workflows, GROOPS includes a graphical user inter
 - [Citing GROOPS](#citing-groops)
 - [Installation](#installation)
 - [Working with GROOPS](#working-with-groops) with the [Documentation](https://groops-devs.github.io/groops/html/index.html)
+- [VS Code setup](#vs-code-setup)
 - [Contributing](#contributing)
 - [License](#license)
 - [Contributors](#contributors)
@@ -43,6 +44,93 @@ Using GROOPS also requires **additional data**, which are updated daily on our
 [FTP server](https://ftp.tugraz.at/pub/ITSG/groops/).
 You can download it either from the data directory or as a single large
 [zip file](https://ftp.tugraz.at/pub/ITSG/groops/data.zip) with the same contents.
+
+## VS Code setup
+
+The repository contains ready-to-use Visual Studio Code settings in
+[`.vscode/launch.json`](.vscode/launch.json) and
+[`.vscode/tasks.json`](.vscode/tasks.json) for building and running GROOPS and
+for building the GROOPS GUI. Open the repository root as the VS Code workspace folder.
+
+### Prerequisites
+
+- CMake and a C++ compiler.
+- For `groopsGui`, Qt 6.4 or newer including the Qt 6 development package.
+  On Ubuntu/Debian, install it with `sudo apt install qt6-base-dev`.
+- `gdb` for the debug launch configurations (not required for running or building only).
+
+Debug builds use `source/build-debug` for GROOPS and `gui/build-debug` for the GUI. Release
+builds use the separate directories `source/build-release` and `gui/build-release`. CMake
+creates these build directories automatically during configuration.
+
+### Linux-specific settings
+
+The provided VS Code tasks and launch configurations are tailored to Linux:
+
+- The configure tasks use POSIX shell syntax (`test -f ... || ...`) to skip configuration
+  when `CMakeCache.txt` already exists.
+- The debug launch configurations use GDB at `/usr/bin/gdb` (`MIMode: "gdb"` and
+  `miDebuggerPath`), and their setup commands are GDB-specific.
+- The build-only launch configurations use `/bin/true` as the dummy program executed after
+  the pre-launch task.
+- The executable paths (`source/build-debug/groops`, `source/build-release/groops`,
+  `gui/build-debug/groopsGui`, and `gui/build-release/groopsGui`) assume Linux binary names
+  without an `.exe` suffix.
+
+To use the setup on Windows or macOS, adjust the shell commands, debugger
+path/type and setup commands, dummy program, and executable paths accordingly.
+
+### Tasks
+
+Task labels use hyphenated names with `groops-` / `groopsGui-` prefixes, while launch configuration names use the `groops:` / `groopsGui:` prefix.
+
+The following tasks are available via **Tasks: Run Task**:
+
+| Task | Depends on | Description |
+|---|---|---|
+| `groops-configure-debug` | — | Configures GROOPS with CMake in `source/build-debug` (Debug) when not already configured; CMake creates `source/build-debug`. |
+| `groops-build-debug` | `groops-configure-debug` | Configures if needed and builds `source/build-debug/groops` (Debug). This is the default build task (`Ctrl+Shift+B`). |
+| `groops-configure-release` | — | Configures GROOPS with CMake in `source/build-release` (Release) when not already configured; CMake creates `source/build-release`. |
+| `groops-build-release` | `groops-configure-release` | Configures if needed and builds `source/build-release/groops` (Release). |
+| `groopsGui-configure-debug` | — | Configures the GUI with CMake and Qt 6 in `gui/build-debug` (Debug) when not already configured; CMake creates `gui/build-debug`. |
+| `groopsGui-build-debug` | `groopsGui-configure-debug` | Configures if needed and builds `gui/build-debug/groopsGui` (Debug). |
+| `groopsGui-configure-release` | — | Configures the GUI with CMake and Qt 6 in `gui/build-release` (Release) when not already configured; CMake creates `gui/build-release`. |
+| `groopsGui-build-release` | `groopsGui-configure-release` | Configures if needed and builds `gui/build-release/groopsGui` (Release). |
+
+Task dependencies are transitive: `groops-build-debug` depends on
+`groops-configure-debug`; `groops-build-release` depends on `groops-configure-release`
+(and similarly for the GUI tasks). The configure tasks use CMake `-S`/`-B`, create their
+build directories automatically, and skip configuration when the build directory already
+contains `CMakeCache.txt`. To force a reconfigure, delete the relevant `CMakeCache.txt` (or the
+entire build directory) and run the configure task again.
+
+### Launch configurations
+
+The following configurations are available in the **Run and Debug** view:
+
+| Configuration | Pre-launch task | Inputs | Description |
+|---|---|---|---|
+| `groops: Debug (build)` | `groops-build-debug` | `groopsConfigFile`, `groopsRunDir` | Builds GROOPS, then starts `source/build-debug/groops` under GDB. |
+| `groops: Debug (no build)` | — | `groopsConfigFile`, `groopsRunDir` | Starts the existing `source/build-debug/groops` under GDB without building. |
+| `groops: Run (build)` | `groops-build-debug` | `groopsConfigFile`, `groopsRunDir` | Builds GROOPS, then runs it without the debugger. |
+| `groops: Run (no build)` | — | `groopsConfigFile`, `groopsRunDir` | Runs the existing `source/build-debug/groops` without building or debugging. |
+| `groops: Build Debug` | `groops-build-debug` | — | Builds GROOPS (Debug) and exits without launching a program. |
+| `groops: Build Release` | `groops-build-release` | — | Builds GROOPS (Release) and exits without launching a program. |
+| `groopsGui: Build Debug` | `groopsGui-build-debug` | — | Builds the GUI (Debug) and exits without launching a program. |
+| `groopsGui: Build Release` | `groopsGui-build-release` | — | Builds the GUI (Release) and exits without launching a program. |
+
+The debug and run configurations prompt for the config XML file and the absolute run directory. The
+debug configurations use `/usr/bin/gdb`; the run-only configurations launch the binary
+directly. The pre-launch task is transitive: `groops-build-debug` in turn runs
+`groops-configure-debug`, while `groops-build-release` runs `groops-configure-release`;
+the GUI release build similarly runs `groopsGui-configure-release`. The build
+configurations execute `/bin/true` after their `preLaunchTask`, so they perform only the
+build.
+
+The Debug executables are written to `source/build-debug/groops` and
+`gui/build-debug/groopsGui`; the Release executables are written to
+`source/build-release/groops` and `gui/build-release/groopsGui`. They are not copied to
+`bin/` by the build tasks.
 
 ## Contributing
 

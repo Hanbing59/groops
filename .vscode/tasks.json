@@ -2,99 +2,104 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "cmake-clean-build-dir",
-            "detail": "Delete and recreate source/build.",
+            "label": "groops-configure-debug",
+            "detail": "Configure GROOPS with CMake in source/build-debug (Debug), skipping if already configured.",
             "type": "shell",
-            "command": "rm -rf ${workspaceFolder}/source/build && mkdir -p ${workspaceFolder}/source/build",
+            "command": "test -f build-debug/CMakeCache.txt || cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug",
             "options": {
-                "cwd": "${workspaceFolder}"
+                "cwd": "${workspaceFolder}/source"
             },
-            "problemMatcher": []
+            "problemMatcher": "$gcc"
         },
         {
-            "label": "cmake-prepare-build-dir",
-            "detail": "Ensure source/build exists.",
+            "label": "groopsGui-configure-debug",
+            "detail": "Configure groopsGui with CMake and Qt6 in gui/build-debug (Debug), skipping if already configured.",
             "type": "shell",
-            "command": "mkdir -p ${workspaceFolder}/source/build",
+            "command": "test -f build-debug/CMakeCache.txt || cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug",
             "options": {
-                "cwd": "${workspaceFolder}"
+                "cwd": "${workspaceFolder}/gui"
             },
-            "problemMatcher": []
+            "problemMatcher": "$gcc"
         },
         {
-            "label": "cmake-configure-debug",
-            "detail": "Run CMake configure with Debug build type.",
+            "label": "groops-build-debug",
+            "detail": "Build groops in Debug mode in source/build-debug (configure first if needed).",
             "type": "shell",
-            "command": "cmake .. -DCMAKE_BUILD_TYPE=Debug",
+            "command": "cmake --build build-debug --parallel 12",
             "options": {
-                "cwd": "${workspaceFolder}/source/build"
+                "cwd": "${workspaceFolder}/source"
             },
             "problemMatcher": "$gcc",
-            "dependsOn": "cmake-prepare-build-dir"
-        },
-        {
-            "label": "cmake-build-groops-debug",
-            "detail": "Build groops in Debug mode (configure first if needed).",
-            "type": "shell",
-            "command": "make -j12",
-            "options": {
-                "cwd": "${workspaceFolder}/source/build"
-            },
-            "problemMatcher": "$gcc",
-            "dependsOn": "cmake-configure-debug",
+            "dependsOn": "groops-configure-debug",
             "group": {
                 "kind": "build",
                 "isDefault": true
             }
         },
         {
-            "label": "cmake-clean-rebuild-groops",
-            "detail": "Clean build dir, then configure and build groops (Debug).",
-            "dependsOrder": "sequence",
-            "dependsOn": [
-                "cmake-clean-build-dir",
-                "cmake-build-groops-debug"
-            ],
+            "label": "groopsGui-build-debug",
+            "detail": "Build groopsGui with CMake and Qt6 in gui/build-debug (Debug).",
+            "type": "shell",
+            "command": "cmake --build build-debug --parallel 12",
+            "options": {
+                "cwd": "${workspaceFolder}/gui"
+            },
+            "problemMatcher": "$gcc",
+            "dependsOn": "groopsGui-configure-debug",
             "group": {
                 "kind": "build",
                 "isDefault": false
-            },
-            "problemMatcher": []
+            }
         },
         {
-            "label": "run-groops",
-            "detail": "Build (Debug) then run groops with prompted config/run directory.",
+            "label": "groops-configure-release",
+            "detail": "Configure GROOPS with CMake in source/build-release (Release), skipping if already configured.",
             "type": "shell",
-            "command": "${workspaceFolder}/source/build/groops ${input:groopsConfigFile}",
+            "command": "test -f build-release/CMakeCache.txt || cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release",
             "options": {
-                "cwd": "${input:groopsRunDir}"
+                "cwd": "${workspaceFolder}/source"
             },
-            "dependsOn": "cmake-build-groops-debug",
-            "problemMatcher": []
+            "problemMatcher": "$gcc"
         },
         {
-            "label": "run-groops-fast",
-            "detail": "Run existing groops binary without building.",
+            "label": "groops-build-release",
+            "detail": "Build groops in Release mode in source/build-release.",
             "type": "shell",
-            "command": "${workspaceFolder}/source/build/groops ${input:groopsConfigFile}",
+            "command": "cmake --build build-release --parallel 12",
             "options": {
-                "cwd": "${input:groopsRunDir}"
+                "cwd": "${workspaceFolder}/source"
             },
-            "problemMatcher": []
-        }
-    ],
-    "inputs": [
-        {
-            "id": "groopsConfigFile",
-            "type": "promptString",
-            "description": "Config XML file (relative to run dir or absolute)",
-            "default": "05PlotMap.xml"
+            "problemMatcher": "$gcc",
+            "dependsOn": "groops-configure-release",
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            }
         },
         {
-            "id": "groopsRunDir",
-            "type": "promptString",
-            "description": "Run directory (absolute)",
-            "default": "/home/hanbing/GROOPS/scenario/LeoKinematicOrbit"
+            "label": "groopsGui-configure-release",
+            "detail": "Configure groopsGui with CMake and Qt6 in gui/build-release (Release), skipping if already configured.",
+            "type": "shell",
+            "command": "test -f build-release/CMakeCache.txt || cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release",
+            "options": {
+                "cwd": "${workspaceFolder}/gui"
+            },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "groopsGui-build-release",
+            "detail": "Build groopsGui with CMake and Qt6 in gui/build-release (Release).",
+            "type": "shell",
+            "command": "cmake --build build-release --parallel 12",
+            "options": {
+                "cwd": "${workspaceFolder}/gui"
+            },
+            "problemMatcher": "$gcc",
+            "dependsOn": "groopsGui-configure-release",
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            }
         }
     ]
 }

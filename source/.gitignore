@@ -1,4 +1,6 @@
 # miscellaneous
 # -------------
 /build
+/build-debug
+/build-release
 /Makefile
